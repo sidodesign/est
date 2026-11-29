@@ -1,1 +1,1 @@
-window.SIDO_FRONT={"api": "https://pc.taild01bb0.ts.net", "mir": "https://raw.githubusercontent.com/sidocompany8604/est/data/m/", "kb": "6b1ca8039e", "gate": "https://sido-gate.sidodesign.workers.dev", "box": 1};
+window.SIDO_FRONT={"api": "https://pc.taild01bb0.ts.net", "mir": "https://raw.githubusercontent.com/sidocompany8604/est/data/m/", "kb": "467e9fa156", "gate": "https://sido-gate.sidodesign.workers.dev", "box": 1};
