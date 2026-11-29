@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-11-29.106"
+const APP_VER = "2026-11-29.107"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -1748,7 +1748,7 @@ const kbTok = q => [...new Set(String(q).toLowerCase().split(/[\s,·?!.~]+/).fla
 const kbG = e => { if (!e._g) { e._g = kbGram(kbNorm(e.q + (e.k || []).join(""))); e._ga = kbGram(kbNorm(e.a)) } return e };
 const HELP_EASYQ = /뭐야|뭔가요|뭐에요|뭐예요|뭐임|뭔지|뭐지|뭐냐|뭔데|무슨뜻|뜻이|뜻은|뜻좀|이란|란게|라는게|왜해|왜하|왜달|왜필요|처음듣|쉽게/, HELP_RECQ = /추천|어떻게(넣|구성|하는게|해야|하면좋|들어가)|보통어떻게|뭐가좋|평대|구성/;
 const KB_HINT = [[/왜해|왜하|왜달|왜필요|꼭해야|안하면/, /왜 하나/], [/어디에|어디다|어느/, /어디에 하나/], [/며칠|몇일|얼마나걸|걸려|걸리나|기간/, /기간/], [/하자|불량|as|a\/s|소리|소음|들뜨|들뜸|깨지|깨졌|벌어|변색|처지|처짐|고장|안닫|나는데/, /흔한 하자/], [/원인|왜/, /원인/], [/보수|수리|고치|고쳐/, /보수/], [/예방/, /예방/], [/주의|조심|하자|실수|문제/, /주의/], [/순서|절차|과정/, /순서/], [/로스/, /로스/], [/계산|몇장|몇박스|몇롤|몇개|몇평/, /계산식/], [/견적|수량|물량|계산/, /견적/], [/준비|바탕/, /준비|바탕/], [/부자재|자재|재료|준비물|필요한거|필요한것|필요한게|필요한건|뭐필요|뭐가필요|뭐뭐필요|뭘준비|뭐준비/, /부자재/], [/종류/, /종류/], [/경우|상황|조건/, /경우/], [/고르|선택|추천|뭐가좋|뭐가나/, /고르/], [/규격|치수|크기|두께/, /규격|치수/], [/발주|주문/, /발주/], [/관리|청소/, /관리 방법/], [/고객|뭐라고|설명/, /고객/]];   // 질문의 뜻 → 그 내용을 담은 소제목
-const KB_CANON = [[/매립\s*조명|매립\s*등|매입\s*조명|매입\s*등/g, "매입등"], [/화장실/g, "욕실"], [/베란다/g, "발코니"], [/샤시|새시/g, "샷시"], [/메지/g, "줄눈"], [/씽크대/g, "싱크대"], [/두꺼비집/g, "분전반"], [/중천장/g, "평천장"], [/모노륨/g, "장판"], [/하부\s*몰딩/g, "걸레받이"], [/상부\s*몰딩/g, "천장 몰딩"], [/할려고|하려고\s*하는데|하려는데/g, " "], [/(?<![\d.])2\d\s*평(형|대)?/g, "$& 20평대 "], [/(?<![\d.])3\d\s*평(형|대)?/g, "$& 30평대 "], [/(?<![\d.])[4-6]\d\s*평(형|대)?/g, "$& 40평대 "], [/올\s*수리|올\s*리모델링|풀\s*리모델링|전체\s*수리/g, "올수리 전체 리모델링"]];
+const KB_CANON = [[/(^|[^가-힣])내\s+값/g, "$1내값"], [/매립\s*조명|매립\s*등|매입\s*조명|매입\s*등/g, "매입등"], [/화장실/g, "욕실"], [/베란다/g, "발코니"], [/샤시|새시/g, "샷시"], [/메지/g, "줄눈"], [/씽크대/g, "싱크대"], [/두꺼비집/g, "분전반"], [/중천장/g, "평천장"], [/모노륨/g, "장판"], [/하부\s*몰딩/g, "걸레받이"], [/상부\s*몰딩/g, "천장 몰딩"], [/할려고|하려고\s*하는데|하려는데/g, " "], [/(?<![\d.])2\d\s*평(형|대)?/g, "$& 20평대 "], [/(?<![\d.])3\d\s*평(형|대)?/g, "$& 30평대 "], [/(?<![\d.])[4-6]\d\s*평(형|대)?/g, "$& 40평대 "], [/올\s*수리|올\s*리모델링|풀\s*리모델링|전체\s*수리/g, "올수리 전체 리모델링"]];
 const kbCanon = q => KB_CANON.reduce((t, [a, b]) => t.replace(a, b), String(q || ""));   // 현장에서 달리 부르는 말을 저장된 답에 쓰인 말로 바꿔서 찾는다
 const kbKr = (e, x) => (e._kr = e._kr || [])[x] || (e._kr[x] = /\s/.test(e.k[x]) ? new RegExp(e.k[x].trim().split(/\s+/).map(w => kbNorm(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".{0,2}")) : /$^/);   // 두 낱말 넘는 낱말은 사이에 조사 한두 글자가 끼어도 맞는 것으로 본다
 function kbFind(q0, min = 3, max = 3) {              // 낱말이 조금 달라도(띄어쓰기·조사·줄임말·말투) 가장 가까운 항목을 찾는다
@@ -2718,9 +2718,11 @@ const HELP_SPOTS = [   // [묻는 말(띄어쓰기 없이), 핵심 한 줄, 하�
   [/(방|욕실|화장실|발코니|베란다)(개수|갯수|숫자|몇개|몇칸)|방몇|욕실몇|화장실몇|드레스룸/, "방 · 욕실 · 발코니 수는 <b>‘현장 정보’ › ‘공간’의 숫자 단추</b>로 바꿉니다.", "단추를 누르면 도면과 수량이 다시 계산됩니다. 여기서 “방 4개로 바꿔줘” · “욕실 하나야”라고 하셔도 됩니다.", 0, { sel: '#stepBody [data-seg="rooms"]', up: ".f", say: "방 · 욕실 · 발코니 수를 누릅니다." }],
   [/평수|평형|몇평/, "평형은 <b>‘현장 정보’ › ‘공간’의 ‘공급 평형’ 칸</b>에서 바꿉니다.", "평형을 고르면 수량과 금액이 다시 계산됩니다. 여기서 “평수 28평으로 바꿔줘”라고 하셔도 됩니다.", 0, { sel: '#stepBody [data-e="py"]', up: ".f", say: "평형을 고릅니다." }],
   [/층수|몇층|현장층|아파트층/, "층수는 <b>‘현장 정보’ › ‘공간’의 ‘층’ 칸</b>에 넣습니다.", "사다리차 금액이 이 층수로 계산됩니다.", 0, { sel: '#stepBody [data-e="level"]', up: ".f", say: "층수를 넣습니다." }],
-  [/기업이윤|이윤/, "기업이윤(%)은 <b>‘② 상세견적서’ 화면 맨 위 ‘기업이윤’ 줄</b>에서 5~10% 가운데 고릅니다.", "단추를 누르면 그 비율로 기업이윤 · 총 합계가 바뀌고 ‘↺ 기본으로’로 되돌립니다. 공정 합계에 이 비율을 더합니다. 고객 견적서에는 비율이 나가지 않고 금액만 나갑니다.", "doc", { doc: "biz", say: "‘기업이윤’ 줄에서 5~10% 가운데 고릅니다." }],
+  [/기업이윤|이윤/, () => `기업이윤(%)은 <b>‘② 상세견적서’ 화면 맨 위 ‘기업이윤’ 줄</b>에서 5~10% 가운데 고릅니다. 지금 이 견적은 <b>${esc(+E.biz || 0)}%</b>입니다.`, "단추를 누르면 그 비율로 기업이윤 · 총 합계가 바뀌고 ‘↺ 기본으로’로 되돌립니다. 공정 합계에 이 비율을 더합니다. 고객 견적서에는 비율이 나가지 않고 금액만 나갑니다.", "doc", { doc: "biz", say: "‘기업이윤’ 줄에서 5~10% 가운데 고릅니다." }],
   [/공사범위|공사유형|공사종류|전체리모델링|기본리모델링|올수리/, "공사 범위는 <b>‘현장 정보’ 아래쪽 ‘공사 범위’ 단추</b>에서 고릅니다.", "전체 리모델링 · 기본 리모델링 · 도배·바닥만 · 욕실만 · 주방만 · 직접 선택 가운데 고르면 그 범위의 공사가 한 번에 체크됩니다.", 0, { sel: "#presets", say: "공사 범위를 고릅니다." }],
-  [/원가|차액|마진|이득|실공사비/, "원가는 <b>오른쪽 ‘견적 합계’ 칸의 공정 줄마다 있는 ‘원가’ 칸</b>에서 고칩니다.", "칸을 눌러 실제 들어갈 금액을 적습니다(견적 금액은 그대로). 총 합계 아래에 원가 합계 · 견적 금액 · 차액 · 마진이 나옵니다. 고객 견적서에는 나가지 않습니다.", "sum", { sel: "#summary [data-costov]", up: ".srow", say: "공정마다 ‘원가’ 칸을 눌러 고칩니다." }],
+  [/품목적어|적어넣|한꺼번에넣|품목[을를]?(어디서|어디에)?적/, "품목은 <b>‘견적 합계’ 칸 위쪽의 ‘＋ 품목 적어 넣기’</b>에서 적어 넣습니다.", "공정을 고르고 원가와 마진(또는 원가와 고객 금액)을 넣은 뒤 품목 이름을 적고 ‘견적에 넣기’를 누릅니다. 각 단계 맨 아래 ‘품목 이름을 적어 한꺼번에 넣기 ›’로도 열립니다. 넣기는 지금 견적에 더하고, 같은 창의 ‘↺ 되돌리기’로 되돌립니다.", "sum", { sel: "#summary [data-itwopen]", say: "여기를 눌러 품목을 적어 넣습니다." }],   // (v107)
+  [/마진|이득|받을금액|견적금액직접|원가.{0,12}받(으려|고싶|을)/, "마진은 <b>오른쪽 ‘견적 합계’ 칸의 공정 줄마다 있는 ‘마진’ 칸</b>에서 바꿉니다.", "%를 적으면 견적 금액 = 원가 ÷ (1 − 마진)으로 정해져 그 공정의 줄들에 나뉩니다. 옆 ‘견적 금액’ 칸에 받을 금액을 직접 적어도 되고, 공정 줄의 ‘↺’로 원래 금액으로 돌아갑니다. 고객 견적서에는 나가지 않습니다.", "sum", { sel: "#summary [data-mgset]", up: ".srow", say: "공정마다 ‘마진’ 칸에 %를 적습니다." }],   // (v107)
+  [/원가|차액|실공사비/, "원가는 <b>오른쪽 ‘견적 합계’ 칸의 공정 줄마다 있는 ‘원가’ 칸</b>에서 고칩니다.", "칸을 눌러 실제 들어갈 금액을 적습니다. 마진을 정하지 않은 공정은 견적 금액이 그대로이고, 마진을 정한 공정은 그 마진으로 견적 금액이 다시 계산됩니다. 총 합계 아래에 원가 합계 · 견적 금액 · 차액 · 마진이 나옵니다. 고객 견적서에는 나가지 않습니다.", "sum", { sel: "#summary [data-costov]", up: ".srow", say: "공정마다 ‘원가’ 칸을 눌러 고칩니다." }],
   [/도면|평면도/, "도면은 <b>‘현장 정보’의 ‘도면’ 칸</b>에 있습니다.", "도면 그림을 올리거나, 방 수에 맞춰 그려진 기본 도면에서 ‘방 크기 바꾸기’ · ‘위치·가구 표시’ · ‘선 표시’를 씁니다.", 0, { h: "도면", say: "도면은 여기서 올리고 고칩니다." }]];
 const HELP_SPOTS2 = [   // 공사 줄 · 공정을 못 짚었을 때만 쓰는 넓은 말
   [/추가품목|직접입력|직접넣|목록에없|없는항목|없는공사|항목추가|품목추가|항목/, "목록에 없는 항목은 <b>각 단계의 묶음 카드를 펼친 맨 아래 ‘＋ 항목 추가’</b>로 넣습니다.", "자주 넣는 작업 · 단가표 품목 · ‘+ 직접 입력’ 가운데 고릅니다. 어느 묶음에도 맞지 않으면 그 단계 맨 아래 ‘묶음에 없는 항목 추가’를 씁니다.", null, null],
@@ -2741,10 +2743,10 @@ function helpAltHit(a, b) {                           // ‘장판’ + ‘2.2t�
 function helpSpotLoc(l) { const steps = STEPS(), sk = stepOfLine(l), i = steps.findIndex(s => s.key === sk), c = ((D.cats || {})[sk] || []).find(c => c.lines.includes(l.id)); return { i, sk, c, txt: i >= 0 ? `${i}단계 ‘${steps[i].label}’${c ? ` › ‘${c.label}’ 묶음` : ""}` : "" } }
 function helpSpotSay(q) {
   const qs = String(q).replace(/\s+/g, "").replace(/[?？!.~]+$/, ""); if (!D.stepLines || qs.length < 4 || qs.length > 34 || /\d\s*[*xX×]\s*\d/.test(q)) return null;
-  const where = HELP_SPOTW.test(qs), how = HELP_SPOTH.test(qs); if (!where && !how) return null;
+  const where = HELP_SPOTW.test(qs), how = HELP_SPOTH.test(qs) || /원가.{0,12}받(으려|고싶)/.test(qs); if (!where && !how) return null;   // (v107) ‘원가 200만에 350만 받으려면’ = 마진 · 견적 금액 칸
   if (HELP_SPOTNO.test(qs) || HELP_SPOTOLD.test(qs) || /\d+평|평대|평형대/.test(qs)) return null;   // ‘40평대 조명 어떻게 넣어’ = 추천을 묻는 말
   const steps = STEPS(), go = (g, at, lab) => g === null || g === undefined ? "" : `<button type="button" data-goto="${g === "doc" ? steps.length - 1 : g === "sum" ? E.step : g}"${at ? atAttr({ at }) : ""}>${lab || "그 칸으로 가기"}</button>`;
-  const spot = S => { for (const [re, hk, howTo, g, at] of S) if (re.test(qs)) return `<div class="hk">${hk}</div>` + (howTo ? helpRow("하는 법", howTo) : "") + (g !== null ? `<div class="hm">${go(g, at)}</div>` : ""); return null };
+  const spot = S => { for (const [re, hk, howTo, g, at] of S) if (re.test(qs)) return `<div class="hk">${typeof hk === "function" ? hk() : hk}</div>` + (howTo ? helpRow("하는 법", howTo) : "") + (g !== null ? `<div class="hm">${go(g, at)}</div>` : ""); return null };
   // 말에서 ‘무엇을’만 남긴다: 어디·어떻게부터 뒤 · 끝의 하려는 말 · 조사
   let head = String(q).trim().replace(/[?？!.~]+$/, "").replace(/\s*(은|는|을|를|이|가|도)?\s*(어디서|어디에서|어디에다|어디에|어디로|어디|어딨|어느\s*(칸|화면|단계|메뉴|탭|곳)|어떻게).*$/, "").replace(/\s*(적는|쓰는|넣는|입력하는|작성하는|고르는|바꾸는|고치는|정하는|수정하는|설정하는|보는|확인하는)\s*(곳|칸|데|위치|화면|메뉴).*$/, "");
   const actM = qs.match(/(빼|삭제|지우)/) ? "off" : qs.match(/(넣|추가|체크)/) ? "on" : qs.match(/(바꾸|바꿔|변경|수정|고치|고쳐|교체|고르|골라|선택)/) ? "chg" : "";
@@ -2849,13 +2851,18 @@ function helpPriceSay(q) {
   return `<div class="hk">${where}<small class="hwy">${HELP_WHYNO}</small></div>` + inRow + altRow + recRow + unitRow + pyRow + `<div class="hm">${btn}</div>`;
 }
 /* (v95) 원가 · 마진 · 남는 돈을 숫자로 묻는 말 — 숫자는 말하지 않고 어디에 나오는지 */
+function helpBizSay(q) {                              // (v107) ‘기업이윤 몇 프로야’ = 지금 이 견적의 비율 (숨기는 값이 아니다 — 상세견적서 화면에 보인다)
+  const qs = String(q).replace(/\s+/g, "").replace(/[?？!.~]+$/, ""); if (!/기업이윤|이윤/.test(qs) || !/몇|얼마|퍼센트|%|프로|비율|지금/.test(qs) || /뭐야|뭐가|뭔|왜|들어|설명|포함|어디서|어디에|어떻게|바꾸|바꿔|고르|골라/.test(qs) || qs.length > 24) return null;
+  const v = +E.biz || 0, def = bizDef(), gi = STEPS().length - 1;
+  return `<div class="hk">지금 이 견적의 기업이윤은 <b>${esc(v)}%</b>입니다${v === def ? " (회사 기본)" : ` (회사 기본 ${esc(def)}%)`}.<small class="hwy">고객 견적서에는 비율 없이 금액만 나갑니다.</small></div>`
+    + helpRow("바꾸는 곳", "‘② 상세견적서’ 화면 위 ‘기업이윤’ 줄의 비율 단추에서 고릅니다. ‘↺ 기본으로’로 회사 기본으로 돌아갑니다.") + `<div class="hm"><button type="button" data-goto="${gi}">상세견적서로 가기</button></div>` }
 function helpMarginAsk(q) {
   const qs = String(q).replace(/\s+/g, "").replace(/[?？!.~]+$/, ""); if (qs.length < 4 || qs.length > 30) return null;
   if (!/원가|마진|차액|남는|남아|남기|이익|이윤/.test(qs) || !/얼마|몇|어느정도|보여|알려|어때|되나|나와|나오|인가|일까/.test(qs) || /기업이윤|어디서|어디에|어떻게|고치|바꾸|바꿔|왜|뭐야|뭔가|차이/.test(qs)) return null;
   if (!mgCan()) return `<div class="hk">원가 · 차액 · 마진은 이 화면에는 나오지 않습니다.<small class="hwy">회사 주소로 로그인한 화면에서만, ‘견적 합계’ 칸에 공정별 합계로 보입니다. 회사 내부 방침상 금액 전달은 힘듭니다.</small></div>`;
   let pr = ""; try { const sj = helpSubj(String(q).replace(/[?？!.~]+$/, "").replace(/\s*(의|은|는|이|가)?\s*(원가|마진|차액|남는|남아|남기|이익|이윤).*$/, "")); if (sj) { const on = sj.ls.filter(l => R.lines.some(r => r.lid === l.id && r.qty > 0) && !helpIsSup2(l)); pr = on.length ? lineProc(on[0]) : "" } } catch (e) { pr = "" }
   return `<div class="hk">원가 · 차액 · 마진은 <b>‘견적 합계’ 칸</b>에 공정마다 나옵니다${mgHidden() ? " (지금은 ‘원가 보기’를 눌러야 보입니다)" : ""}.<small class="hwy">회사 내부 방침상 원가 · 마진 금액 전달은 힘듭니다. 고객 견적서에는 나가지 않습니다.</small></div>`
-    + helpRow("보는 곳", "공정 줄 = 원가 | 견적 금액, 총 합계 아래 = 원가 합계 · 차액 · 마진 %. 원가 칸은 실제 들어갈 금액으로 고쳐 적을 수 있습니다.")
+    + helpRow("보는 곳", "공정 줄 = 원가 | 마진 | 견적 금액, 총 합계 아래 = 원가 합계 · 차액 · 마진 %. 원가 칸은 실제 들어갈 금액으로, 마진 칸은 %로 고쳐 적을 수 있습니다.")
     + `<div class="hm"><button type="button" data-procview="${esc(pr || "*")}">${pr ? `‘${esc(PROC_LABEL[pr] || pr)}’ 공정 보기` : "공정별로 보기"}</button></div>`;
 }
 /* (v95) ‘타일 얼마나 들어가’ · ‘석고보드 몇 장 필요해’ — 양을 묻는 말: 지금 견적의 수량 + 계산법 답 */
@@ -2943,7 +2950,7 @@ const helpRespQ = q => { const t = String(q).replace(/\s+/g, "").replace(/[?？!
   return /(냐고|라고|다고|자고|달라고|겠다고)(하면|하시면|물으면|물어보면|그러면|할때|하는데|할경우)/.test(t) || (HELP_RESPW.test(t) && /(뭐라고|뭐라)(답|말|해|하|설명|응대|대답|안내)|(으면|하면|오면|이면|물으면|시면|다면|라면)(어떻게|어떡|뭘|뭐부터|뭐라|어찌)/.test(t)) };
 function helpDo(q) {                                  // 프로그램이 직접 할 수 있는 일이면 그 답(HTML), 아니면 null
   if (helpRespQ(q)) return null;
-  let r = null; try { r = helpSpecSay(q) || helpAskNow(q) || helpDefectSay(q) || helpMarginAsk(q) || helpWhyPrice(q) || helpPriceSay(q) || helpQtySay(q) || helpSpotSay(q) } catch (e) { r = null } if (r) return r;
+  let r = null; try { r = helpSpecSay(q) || helpAskNow(q) || helpDefectSay(q) || helpBizSay(q) || helpMarginAsk(q) || helpWhyPrice(q) || helpPriceSay(q) || helpQtySay(q) || helpSpotSay(q) } catch (e) { r = null } if (r) return r;
   let c = null; try { c = helpCmd(q) } catch (e) { c = null }
   if (c && c.html) return c.html; if (c && c.say) { try { r = helpWork(c.say) } catch (e) { r = null } if (r) return r }
   return helpDo1(q);
