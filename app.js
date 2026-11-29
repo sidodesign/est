@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-11-29.107"
+const APP_VER = "2026-11-29.108"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -3649,7 +3649,7 @@ function procViewHtml() {
   const sec = q => { const b = R.byProc[q], ls = R.lines.filter(r => r.proc === q && (r.amt > 0 || r.qty > 0)).sort((x, y) => si(x.step) - si(y.step));
     const row = r => { const gi = steps.findIndex(s => s.key === r.step), at = r.lid ? { lid: r.lid, say: "이 줄입니다." } : r.key ? { key: r.key, say: "이 줄입니다." } : null;
       return `<tr><td>${esc(custName(r.docName || aliasOf(r.name)))}${r.extra ? ' <small class="note">직접 넣음</small>' : ""}</td><td class="r">${r.qty}${esc(r.unit || "")}</td><td class="r">${won(r.amt)}</td><td class="r">${gi >= 0 ? `<button type="button" class="lk" data-goto="${gi}"${at ? atAttr({ at }) : ""} data-procclose title="그 줄로 가서 고칩니다">${esc(helpCut(steps[gi].label, 9))} ›</button>` : ""}</td></tr>` };
-    return `<section class="pvsec" id="pv_${PROCS.indexOf(q)}"><div class="pvh"><b>${esc(PROC_LABEL[q] || q)}</b><span class="spacer"></span>${mgs ? `<span class="pvamt"><span class="note">원가</span>${mgRow(q)}</span><span class="pvamt"><span class="note">마진</span>${mgPRow(q)}</span>` : mgAdjTag(q)}<span class="pvamt"><span class="note">견적 금액</span><b class="pa">${won(b.amt)}</b></span></div><table class="pvt"><tbody>${ls.map(row).join("")}</tbody></table></section>` };
+    return `<section class="pvsec" id="pv_${PROCS.indexOf(q)}"><div class="pvh"><b>${esc(PROC_LABEL[q] || q)}</b><span class="spacer"></span>${mgs ? `<span class="pvamt"><span class="note">원가</span>${mgRow(q)}</span><span class="pvamt"><span class="note">마진</span>${mgPRow(q)}</span>` : mgAdjTag(q)}<span class="pvamt"><span class="note">견적 금액</span><b class="pa">${won(b.amt)}</b></span><button type="button" class="btn sm" data-itwopen="${esc(q)}" data-procclose title="이 공정의 줄을 고치거나 빠진 품목을 더합니다">품목 고치기 · 더하기</button></div><table class="pvt"><tbody>${ls.map(row).join("")}</tbody></table></section>` };
   return `<div class="card" style="width:min(780px,100%);margin:auto"><div class="hd"><h2>공정별로 보기</h2><span class="note">견적 합계의 공정마다 들어 있는 줄입니다${mgs ? " · 원가 칸은 여기서 고쳐도 같습니다" : ""}</span><span class="spacer"></span><button type="button" class="btn sm" data-procclose>닫기</button></div>
     <div class="bd">${ps.length ? ps.map(sec).join("") : '<p class="note">아직 켜진 공사가 없습니다.</p>'}<div class="srow" style="border-top:2px solid var(--ink);padding-top:8px"><span>공정 합계 <small class="note">(기업이윤 · 부가세 전)</small></span><b>${won(R.sum)}</b></div>
     <div class="note" style="margin-top:6px">줄 오른쪽의 단계 이름을 누르면 그 줄로 가서 수량 · 종류를 고칩니다. 고객 견적서에는 이 화면이 나가지 않습니다.</div></div></div>`;
@@ -3716,45 +3716,33 @@ function itwFind(name) {                               // 적은 이름 → 후�
 function itwStep(proc) { return STEPS().find(s => (s.procs || []).includes(proc)) || null }
 function itwGuessProc(name) { for (const st of STEPS()) { if (!(st.procs || []).length) continue; if (catOfName(st, name)) return st.key === "s7" && /타일/.test(name) ? "타일" : st.key === "s1" && !/철거|샌딩|해체|폐기|반출/.test(name) ? "가설" : st.procs[0] } return "기타" }
 function itwCatOf(it) { const st = itwStep(it.proc); if (!st || !(D.cats || {})[st.key]) return {}; const shown = new Set(catShown(st).map(c => c.key)), ck = catOfName(st, aliasOf(it.name) + " " + it.name, shown); return ck ? { cat: st.key + "|" + ck, at: st.key } : {} }
-/* (v106 · 추가 지시 1 · 2) 사용자(2026-11-29): “원가가 200만원 이라고 봤을때 350만원이 고객금액이라고 가정할때 … 마진을 넣고 해당 공사에관해서 금액을 알아서 넣어달라고 하면 그것도 자동으로 …
-   품목은 실장이 넣는 형태 … 기본값으로 정해둔 금액들이 있다면 추천, 혹은 회사의 기본 단가라고” · “원가를 넣고 마진 몇 %를 넣으면 고객님 견적이 나오고 그걸 기준으로 자동분배해서 견적서에 넣는거지”.
-   · 창의 단위 = 공사 묶음: 윗줄 [공정] [원가] [마진 %] → [고객 금액] (세 칸 물림 — 마지막에 손댄 두 칸이 넣은 값 · 나머지 한 칸이 계산 · 실장이 적은 고객 금액은 다듬지 않는다)
-     + 품목 줄 여러 개 [품목 이름] [수량] [단위] → 나뉜 금액. 고객 금액은 품목들에 자동으로 나뉜다(회사 기본 단가 × 수량 비율 · 없으면 고르게 · 합이 정확히 · 원가도 같은 비율로).
-   · 품목 줄의 금액을 실장이 고치면 ‘내 값’(그대로) · 나머지 계산된 줄이 다시 나뉜다. 계산된 줄이 안 남으면 묶음 금액 = 줄 합이고 마진이 다시 계산된다(윗줄에 달라진 것).
-   · 원가 · 금액을 안 넣은 묶음은 품목마다 회사 기본 단가(추천) — 그대로인 품목은 공사 줄을 켜거나 단가표 품목으로 넣는다.
-   · [견적에 넣기]: 계산된 품목 = 직접 넣은 줄 { calc: true ‘계산된 금액’ · grp 같은 묶음 · cost 나눈 원가 } — 견적 합계에서 그 공정의 마진을 바꾸면 같이 움직이고, 그 줄 금액을 직접 고치면 ‘내 값’(그대로). */
-let ITW = null, ITW_ARM = false;
-const itwCost = () => !mgHidden();                     // 원가 · 마진 칸을 보여 주는가 (‘원가 가리기’를 켜면 감춘다)
+/* (v108) 품목 고치기 · 더하기 — 한 공정씩 한 창에서. 사용자(2026-11-29 · v107 을 써 본 뒤): “그냥 바로 넣으면 안되잖아 어떤 견적들이 들어가 있는지 모르는데 품목을 수정을 하고 거기에 부족한 견적들을 추가해야하는 내용이고
+   … 원가가 1998000원이라고 했을때 견적금액이 지금은 대략 270만원이잖아 그럼 그에 맞게 자동 견적을 견적서에 넣어서 들어갈 수 있게 … 그거랑 품목적어넣는걸 합쳐서 좋은 방안으로”.
+   · 공정을 고르면 ① 그 공정에 지금 들어 있는 줄(빼기 · 수량 · 직접 넣은 줄은 이름 · 금액) ② 빠진 품목 더하기(꺼진 공사 줄 · 자주 넣는 것 단추 · 이름 적기)
+     ③ 그 공정의 원가 | 마진 % | 견적 금액 (넣은 뒤 값이 들어 있다 · 하나를 고치면 물려 바뀐다) → 줄마다 ‘지금 → 넣은 뒤’ → [견적서에 넣기]를 눌러야 들어간다.
+   · 나누는 규칙(한 묶음 = 그 공정에 든 줄 + 새로 적은 품목): 내 값(직접 적은 금액)은 그대로 · 금액이 있는 줄(들어 있는 줄 · 회사 기본 단가가 있는 품목)은 그 금액 그대로이고
+     금액 없는 새 품목이 남은 금액을 고르게 받는다 · 금액 없는 품목이 없는데 견적 금액(또는 마진)을 바꾸면 견적 합계 칸과 같은 길(E.mgSet → mgSplit)로 움직이는 줄이 비율로.
+     원가를 고치면 E.costOv (견적 합계 칸의 원가 칸과 같은 값).
+   · 미리 보기는 견적의 사본으로 계산한다(itwPlan(false)) — 닫거나 취소하면 견적은 그대로. 넣을 때 같은 순서를 진짜 견적에 한 번 더 돌린다(itwPlan(true)).
+   · 단가표 품목의 줄마다 원가는 이 창에도 나오지 않는다(공정 합계만). 고객 견적서 · 엑셀에는 원가 · 마진이 나가지 않는다. */
+let ITW = null, ITW_ARM = "";
+const itwCost = () => mgCan() && !mgHidden();          // 원가 · 마진 칸을 보여 주는가 (‘원가 가리기’를 켜면 감춘다)
 const itwPm = proc => mgCan() && proc && (D.margins || {})[proc] !== undefined ? +D.margins[proc] : null;   // 회사 기본 마진 (원가표가 있는 화면에서만)
 const itwBaseP = c => c ? (+unitPrice(c.it, E) || 0) : 0;   // 회사 기본 단가 (판매 단가 — 원가는 아님)
 const itwBest = cs => Math.max(0, cs.findIndex(c => itwBaseP(c) > 0));   // 회사 기본 단가가 있는 후보를 먼저 권한다
 function itwFind2(name) { const cs = itwFind(name); return /철거|샌딩|해체/.test(name) ? cs.filter(c => c.it.proc === "철거") : cs }   // ‘아트월 철거’에 아트월(목공)을 권하지 않게
-function itwGrp(proc) { const st = STEPS()[E.step] || {}; return { id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), proc: proc || ((st.procs || [])[0]) || "", c: null, m: null, p: null, inp: [], rows: [itwRow()] } }
 function itwRow(nm) { return { nm: nm || "", q: null, unit: "식", amt: null, cands: [], pick: 0, pb: 0, inc: ["자재"], src: "" } }
+function itwNew(proc) { return { proc: proc || "", id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), c: null, m: null, p: null, inp: [], ed: {}, rows: [], txt: "", bulk: false, done: null, mark: "" } }
 const ITW_LABW = /인건비|인부|노무|작업비|기공|조공|일당|목수|도배사|타일공/;
 function itwLabDef() { const n = new Map(); for (const i of D.catalog) if (i.kind === "노무" && i.unit === "인" && !HIDE_ITEMS.includes(i.name)) { const p = +unitPrice(i, E) || 0; if (p > 0) n.set(p, (n.get(p) || 0) + 1) } let b = 0, bc = 0; for (const [p, c] of n) if (c > bc || (c === bc && p < b)) { b = p; bc = c } return b }   // (v106) 회사 기본 인건비 단가 = 단가표 인건비 품목(노무 · 인)에서 가장 많이 쓰는 단가
 function itwLabor(nm, proc) {                         // (v106) ‘인건비 4명’ · ‘목수 4명’ → 그 공정의 단가표 인건비 품목(구분 노무 · 단위 인)을 먼저 권한다
   if (!proc || !ITW_LABW.test(nm)) return [];
   const out = []; for (const it of D.catalog.filter(i => i.proc === proc && i.kind === "노무" && i.unit === "인" && (+unitPrice(i, E) || 0) > 0 && !HIDE_ITEMS.includes(i.name))) { const c = itwFind(it.name).find(x => x.it.name === it.name) || { t: "item", it, sc: 0 }; out.push(c) } return out }
-function itwRowFind(r, proc) { r.cands = itwFind2(r.nm); r.labDef = 0; { const lb = itwLabor(r.nm, proc); if (lb.length) r.cands = [...lb, ...r.cands.filter(c => !lb.some(x => x.it.name === c.it.name))].slice(0, 6);
-    else if (proc && ITW_LABW.test(r.nm)) { r.cands = r.cands.filter(c => c.it.proc === proc && c.it.kind !== "노무"); if (!r.cands.length) { const lp = itwLabDef(); r.labDef = lp; r.pick = 0; r.pb = lp; r.unit = "인"; r.inc = ["인건비"]; return } } }   // (v106) 그 공정에 인건비 품목이 없으면 다른 공정의 인건비 줄을 건드리지 않는다 → 그 공정의 직접 넣은 줄 (회사 기본 인건비 단가)
-  r.pick = itwBest(r.cands); const c = r.cands[r.pick]; r.pb = c ? itwBaseP(c) : 0; if (c) { r.unit = c.it.unit || r.unit; r.inc = incOf(c.it).k.slice() } }
-function itwRows(txt) {                                // 여러 개 한꺼번에 적기 → 공정마다 묶음 (찾은 것은 회사 기본 단가 · 못 찾은 것은 공정만 고르면 되는 줄)
-  const gs = new Map();
-  for (const src of String(txt || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 40)) { const p = itwQty(src), r = itwRow(p.name); r.src = src; r.q = p.q; r.unit = p.u && XUNITS.includes(p.u) ? p.u : /^ea$/i.test(p.u) ? "개" : p.u === "명" ? "인" : p.u || "식"; itwRowFind(r); if (p.u && XUNITS.includes(p.u)) r.unit = p.u;
-    const proc = r.cands.length ? r.cands[r.pick].it.proc : itwGuessProc(p.name); let g = gs.get(proc); if (!g) { g = itwGrp(proc); g.rows = []; gs.set(proc, g) } g.rows.push(r) }
-  return [...gs.values()];
-}
-function itwVals(g) {                                  // 묶음 윗줄 → { c, m, p, calc: 계산 칸, mDef: 회사 기본 마진, hint }
-  const has = { c: g.c > 0, m: g.m !== null && g.m !== undefined, p: g.p > 0 }, gv = g.inp.filter(f => has[f]).slice(-2);
-  let c = has.c ? +g.c : 0, m = has.m ? +g.m : null, p = has.p ? +g.p : 0, calc = "", mDef = false, hint = "";
-  if (gv.length === 2) { const o = ["c", "m", "p"].find(f => !gv.includes(f)); c = gv.includes("c") ? +g.c : 0; m = gv.includes("m") ? +g.m : null; p = gv.includes("p") ? +g.p : 0; calc = o;
-    if (o === "m") m = c > 0 && p > 0 ? (p - c) / p : null; else if (o === "p") p = c > 0 && m < 1 ? roundPrice(c / (1 - m)) : 0; else c = p > 0 ? Math.round(p * (1 - m)) : 0 }
-  else if (gv[0] === "c") { const pm = itwPm(g.proc); if (pm !== null) { m = pm; mDef = true; p = roundPrice(c / (1 - m)); calc = "p" } else { m = null; p = 0; hint = "마진이나 고객 금액을 넣어 주세요" } }
-  else if (gv[0] === "p") { c = 0; m = null; hint = "원가를 넣으면 마진이 계산됩니다" }
-  else if (gv[0] === "m") { c = 0; p = 0; hint = "원가나 고객 금액을 넣어 주세요" }
-  return { c, m, p, calc, mDef, hint };
-}
+function itwRowFind(r, proc) {                        // (v108) 후보는 그 공정의 것만 (다른 공정의 줄을 건드리지 않는다)
+  r.labDef = 0; const lb = itwLabor(r.nm, proc); let cs = itwFind2(r.nm); if (proc) cs = cs.filter(c => c.it.proc === proc);
+  if (lb.length) cs = [...lb, ...cs.filter(c => !lb.some(x => x.it.name === c.it.name))].slice(0, 6);
+  else if (proc && ITW_LABW.test(r.nm)) { cs = cs.filter(c => c.it.kind !== "노무"); if (!cs.length) { const lp = itwLabDef(); r.cands = []; r.labDef = lp; r.pick = 0; r.pb = lp; r.unit = "인"; r.inc = ["인건비"]; return } }   // 그 공정에 인건비 품목이 없으면 회사 기본 인건비 단가로 직접 넣은 줄
+  r.cands = cs; r.pick = itwBest(cs); const c = cs[r.pick]; r.pb = c ? itwBaseP(c) : (r.qaP || 0); if (c) { r.unit = c.it.unit || r.unit; r.inc = incOf(c.it).k.slice() } }
 const itwLiveR = r => !r.skip && (String(r.nm || "").trim() || r.amt > 0);
 function itwDist(out, items, total) {                 // (v106) total 을 줄들에 정확히 나눈다 — 어느 줄도 0원 이하가 되지 않게 다듬는 단위를 잘게(1,000 → 100 → 10 → 1원). 줄마다 1원도 못 주면 false
   const sw = items.reduce((a, z) => a + z.w, 0); if (!items.length || !(sw > 0) || !(total >= items.length)) { items.forEach(z => out.rows[z.x.i] = { amt: 0, price: 0, how: z.how }); return false }
@@ -3763,182 +3751,270 @@ function itwDist(out, items, total) {                 // (v106) total 을 줄들
     if (rs.some(r => !(r.a > 0)) || !(rc.a + d > 0)) continue;
     for (const r of rs) out.rows[r.z.x.i] = { amt: r.a, price: r.pr, how: r.z.how }; if (d) { const o = out.rows[rc.z.x.i]; o.amt += d; o.price = o.amt / (rc.z.q || 1); o.recv = true } return true }
   items.forEach(z => out.rows[z.x.i] = { amt: 0, price: 0, how: z.how }); return false }
-function itwSplit(g) {                                 // 묶음 → 줄마다 { amt, price, cost, how, mine } · T (묶음 금액) · 달라진 것
-  const V = itwVals(g), rows = g.rows.map((r, i) => ({ r, i })).filter(x => itwLiveR(x.r)), out = { V, T: V.p, rows: {}, t0: V.p, m0: V.m, changed: false };
-  if (!(V.p > 0)) { for (const { r, i } of rows) { const q = r.q != null ? r.q : 1, a = r.amt > 0 ? r.amt : r.pb > 0 ? Math.round(r.pb * q) : 0; out.rows[i] = { amt: a, price: q ? a / q : a, cost: 0, how: r.amt > 0 ? (r.pb > 0 ? "mine" : "own") : r.pb > 0 ? "base" : "none", mine: r.amt > 0 } }
-    out.T = rows.reduce((a, x) => a + out.rows[x.i].amt, 0); return out }
-  const fix = rows.filter(x => x.r.amt > 0), mov = rows.filter(x => !(x.r.amt > 0)), F = fix.reduce((a, x) => a + x.r.amt, 0);
-  for (const { r, i } of fix) { const q = r.q != null ? r.q : 1; out.rows[i] = { amt: r.amt, price: q ? r.amt / q : r.amt, mine: true, how: "mine" } }
-  if (!mov.length || V.p - F <= 0) { out.T = F + (mov.length ? 0 : 0); for (const { i } of mov) out.rows[i] = { amt: 0, price: 0, how: "none" }; out.changed = Math.abs(out.T - V.p) >= 1; if (V.c > 0 && out.T > 0) out.m1 = (out.T - V.c) / out.T }
-  else { const qq = x => x.r.q != null ? x.r.q : 1, ws = mov.map(x => x.r.pb > 0 ? x.r.pb * qq(x) : 0), kn = ws.filter(w => w > 0), K = kn.reduce((a, w) => a + w, 0), rest = V.p - F, mix = kn.length && kn.length < ws.length;
-    // (v106) 나누는 기준: 회사 기본 단가가 없으면 고르게 · 섞였고 기본 단가 합 K < 남은 금액이면 기본 단가 그대로 + 남은 금액을 없는 품목에 고르게 · 전부 있으면 그 비율 · 섞였는데 K ≥ 남은 금액이면 비율(없는 품목은 평균 몫)
-    if (mix && K < rest) { const none = mov.filter((x, k) => !(ws[k] > 0));
-      mov.forEach((x, k) => { if (ws[k] > 0) { const q = qq(x); out.rows[x.i] = { amt: Math.round(x.r.pb * q), price: x.r.pb, how: "baseKeep" } } });
-      if (!itwDist(out, none.map(x => ({ x, w: 1, q: qq(x), how: "restEven" })), rest - K)) out.tooSmall = true }
-    else { const avg = kn.length ? K / kn.length : 1; if (mix) out.over = K;
-      if (!itwDist(out, mov.map((x, k) => ({ x, w: ws[k] > 0 ? ws[k] : avg, q: qq(x), how: !kn.length ? "even" : ws[k] > 0 ? "ratio" : "avg" })), rest)) out.tooSmall = true } }
-  if (V.c > 0) { const tt = rows.reduce((a, x) => a + (out.rows[x.i].amt || 0), 0); let cs = 0, big = null; for (const { i } of rows) { const o = out.rows[i]; o.cost = tt > 0 ? Math.round(V.c * (o.amt || 0) / tt) : 0; cs += o.cost; if (!big || o.amt > out.rows[big].amt) big = i } if (big !== null && tt > 0) out.rows[big].cost += V.c - cs }
+const itwSt = u => u < 10000 ? 10 : 100;                // (v108) 프로그램이 정하는 단가의 단위 (수량 2 이상 줄) — 1만 원 아래 10원 · 그 위 100원
+function itwInt(o2, fs, canRecv) {                    // (v108) 나눈 금액 → 수량 2 이상 줄의 단가는 깔끔하게(100원 · 10원 단위) · 수량 × 단가 = 금액. 끝자리는 ① 수량 1 인 새 품목 ② (canRecv) 들어 있는 수량 1 · 1식 줄 — 부르는 쪽 ③ 수량 2 이상 줄 둘의 깔끔한 단가 조합. 못 맞춘 차이를 돌려준다
+  let left = 0; for (const f of fs) { const o = o2.rows[f.i], q = f.q || 1; if (q === 1) continue; const u = o.amt / q, st = itwSt(u), pr = Math.max(st, Math.round(u / st) * st), a = Math.round(pr * q); left += o.amt - a; o.price = pr; o.amt = a; o.st = st }
+  if (!left) return 0; const by = (a, b) => o2.rows[b.i].amt - o2.rows[a.i].amt;
+  const one = fs.filter(f => (f.q || 1) === 1).sort(by)[0]; if (one && o2.rows[one.i].amt + left > 0) { const o = o2.rows[one.i]; o.amt += left; o.price = o.amt; return 0 }
+  if (canRecv) return left;
+  const iqs = fs.filter(f => Number.isInteger(f.q) && f.q > 1).sort(by);
+  let best = null;   // 두 줄 (a, b): q_a · st_a · x + q_b · st_b · y = left — 고르게 나눈 값에 가까운(|x| + |y| 작은) 것
+  for (let i = 0; i < iqs.length; i++) for (let j = i + 1; j < iqs.length; j++) { const A = iqs[i], B = iqs[j], oa = o2.rows[A.i], ob = o2.rows[B.i], ca = A.q * oa.st, cb = B.q * ob.st;
+    for (let x = -cb; x <= cb; x++) { const r = left - ca * x; if (r % cb) continue; const y = r / cb; if (oa.price + x * oa.st <= 0 || ob.price + y * ob.st <= 0) continue; const sc = Math.abs(x) + Math.abs(y); if (!best || sc < best.sc) best = { sc, A, B, x, y } } }
+  if (best) { const oa = o2.rows[best.A.i], ob = o2.rows[best.B.i]; oa.price += best.x * oa.st; oa.amt = oa.price * best.A.q; ob.price += best.y * ob.st; ob.amt = ob.price * best.B.q; return 0 }
+  return left }
+function itwNow(pr) { const b = (R.byProc || {})[pr]; return { c: b ? Math.round(b.cost) : 0, p: b ? b.amt : 0, m: b && b.amt > 0 ? (b.amt - b.cost) / b.amt : null } }
+function itwGroups(pr, RR) { const m = new Map(); for (const l of RR.lines || []) { if (l.proc !== pr) continue; const rk = l.lid ? "l:" + l.lid : "x:" + l.key; let g = m.get(rk); if (!g) m.set(rk, g = { rk, amt: 0, ls: [], main: null }); g.amt += l.amt; g.ls.push(l); if (!g.main || l.key === "ln|" + l.lid) g.main = l } return m }
+function itwList(pr) {                                // 그 공정에 지금 들어 있는 줄 (공사 줄은 묶음째 한 줄 · 직접 넣은 줄 · 단가표 품목 줄)
+  const out = []; for (const g of itwGroups(pr, R).values()) { const l = g.main; if (!(g.amt > 0) && !g.ls.some(z => z.qty > 0)) continue;
+    const ln = l.lid ? lineById(l.lid) : null, x = !l.lid ? E.extras.find(z => z.id === l.key) : null, kind = ln ? "line" : x ? (x.item ? "xi" : "xd") : "ro", bom = !!(ln && l.lump && l.detail && !l.set);
+    out.push({ rk: g.rk, kind, ln, x, nm: kind === "xd" ? String(x.name || "") : custName(l.docName || aliasOf(l.name)), q: l.qty, u: l.unit, amt: g.amt, qEd: kind !== "ro" && !bom && !(ln && ln.sel), step: ln ? stepOfLine(ln) : x ? (x.at || (itwStep(l.proc) || {}).key) : l.step }) }
+  return out }
+function itwSugs(pr, S) {                             // 빠진 품목 단추: 그 공정에서 꺼져 있는 공사 줄 + 자주 넣는 것(QUICK_ADD)
+  const out = [], used = new Set(S.rows.filter(r => !r.skip).map(r => r.sug).filter(Boolean)), names = new Set();
+  for (const [sk, ls] of Object.entries(D.stepLines || {})) for (const l of ls) { if (!l || l.gone || l.dead || l.sel || l.hideZero || HIDE_LINES.includes(l.id)) continue; const st = lnState(l), alt = Math.min(st.alt || 0, l.items.length - 1), it = byName[l.items[alt]]; if (!it || it.proc !== pr || (st.on && !st.opt)) continue;
+    const k = "l:" + l.id, nm = lineLabel(l); if (used.has(k) || names.has(nm)) continue; names.add(nm); out.push({ k, nm, pb: +unitPrice(it, E) || 0, u: it.unit || "" }) }
+  for (const st of STEPS()) if ((st.procs || []).length) for (const [i, q] of (QUICK_ADD[st.key] || []).entries()) { const a = qaParse(st, q); if (a.pr !== pr) continue; const f = a.body.split("|"), nm = f[0]; if (!nm || names.has(nm) || used.has("q:" + st.key + ":" + i)) continue; names.add(nm); out.push({ k: "q:" + st.key + ":" + i, nm, pb: +f[2] || 0, u: f[1] || "식" }) }
+  return out.slice(0, 16) }
+function itwRoute(r, pr) {                            // 새 품목 줄을 어떻게 넣나: 회사 기본 단가 그대로면 공사 줄 · 단가표 품목 · 아니면 직접 넣은 줄. 이미 들어 있으면 넣지 않는다(‘그래도 따로 더하기’를 고를 때만)
+  const c = r.cands[r.pick];
+  if (c && !(r.amt > 0) && r.pb > 0) {
+    if (c.t === "line") { const st = lnState(c.l), on = st.on && !st.opt; if (!on) return { t: "line", c }; return r.force ? { t: "plus", c } : { t: "dup", c, rk: "l:" + c.l.id } }
+    const old = E.extras.find(x => x.item === c.it.name && !x.film && !x.opt); if (old && !r.force) return { t: "dup", c, rk: "x:" + old.id }; return { t: old ? "plus" : "item", c } }
+  const nm = kbNorm(String(r.nm || "").trim()), old = nm ? E.extras.find(x => !x.item && !x.opt && (x.proc || "기타") === pr && kbNorm(String(x.name || "")) === nm) : null;
+  if (old && !r.force) return { t: "dup", c, rk: "x:" + old.id };
+  return { t: "x", c } }
+function itwVals(S, ba, ms) {                         // 세 칸(원가 · 마진 · 견적 금액) → 마지막에 손댄 두 칸이 넣은 값 · 나머지 한 칸이 계산. 손대지 않은 칸은 ‘넣은 뒤’ 값
+  const has = { c: S.c > 0, m: S.m !== null && S.m !== undefined, p: S.p > 0 }, gv = S.inp.filter(f => has[f]).slice(-2), pc = gv.includes("c"), pm = gv.includes("m"), pp = gv.includes("p");
+  let c = Math.round(ba.cost || 0), p = ba.amt || 0, m = p > 0 ? (p - c) / p : null, calc = "", tgt = false, follow = false;
+  if (pc) c = +S.c; if (pm) m = +S.m; if (pp) p = +S.p;
+  if (pc && pm) { p = c > 0 && m < 1 ? roundPrice(c / (1 - m)) : 0; calc = "p"; tgt = true }
+  else if (pc && pp) { m = p > 0 ? (p - c) / p : null; calc = "m"; tgt = true }
+  else if (pm && pp) { c = Math.round(p * (1 - m)); calc = "c"; tgt = true }
+  else if (pc) { if (ms && ms.m !== undefined) { m = +ms.m; p = roundPrice(c / (1 - m)); calc = "p"; follow = true } else { m = p > 0 ? (p - c) / p : null; calc = "m" } }   // 원가만 고치면 견적 합계 칸과 같다: 마진을 정한 공정은 금액이 따라가고, 아니면 금액 그대로
+  else if (pm) { p = c > 0 && m < 1 ? roundPrice(c / (1 - m)) : 0; calc = "p"; tgt = true }
+  else if (pp) { m = p > 0 && c > 0 ? (p - c) / p : null; calc = "m"; tgt = true }
+  return { c, m, p, calc, tgt, follow, pc, pm, pp, cSet: pc || (pm && pp) } }
+function itwPlan(live) {                              // 고친 것 · 더한 것 · 세 칸을 견적에 돌려 본다 (live = 진짜 견적에 · 아니면 사본에 돌리고 견적은 그대로)
+  const S = ITW, pr = S.proc, keepE = E, keepR = R, out = { res: [], rows: {}, free: [], err: "", log: [] };
+  try {
+    if (!live) E = normEst(deep(E));
+    for (const [rk, d] of Object.entries(S.ed)) {      // ① 들어 있는 줄 고치기
+      if (rk.startsWith("l:")) { const l = lineById(rk.slice(2)); if (!l) continue; if (d.off) { lnSetAll(l, false); out.log.push(["off", rk]); continue } if (d.q != null) { setLn(l, { q: d.q }); out.log.push(["q", rk]) } continue }
+      const i = E.extras.findIndex(x => x.id === rk.slice(2)); if (i < 0) continue; const x = E.extras[i];
+      if (d.off) { E.extras.splice(i, 1); out.log.push(["off", rk]); continue }
+      if (d.q != null) { x.qty = d.q; out.log.push(["q", rk]) } if (d.nm != null && !x.item) { x.name = d.nm; out.log.push(["nm", rk]) }
+      if (d.amt != null && !x.item) { const q = +x.qty || 1; x.price = Math.round(d.amt / q); delete x.calc; out.log.push(["amt", rk]) } }
+    const t0 = Date.now().toString(36), st = itwStep(pr);
+    S.rows.forEach((r, i) => { if (!itwLiveR(r)) return; const rt = itwRoute(r, pr), c = rt.c, q = r.q != null ? r.q : 1, o = out.rows[i] = { rt };   // ② 빠진 품목 더하기
+      if (rt.t === "dup") return;
+      if (rt.t === "line") { const l = c.l, s0 = lnState(l), u = (byName[l.items[c.alt]] || {}).unit; let qq = r.q; if (qq != null && u === "㎡" && /평/.test(r.unit)) qq = r1(qq * 3.3058);
+        if (!(s0.on && !s0.opt)) { lnSetAll(l, true); if (s0.opt) setLn(l, { opt: false }) } const p = {}; if ((lnState(l).alt || 0) !== c.alt) p.alt = c.alt; if (qq != null) p.q = qq; if (Object.keys(p).length) setLn(l, p);
+        out.res.push({ i, lid: l.id }); return }
+      if (rt.t === "item" || rt.t === "plus") { const nm = c.t === "line" ? c.l.items[c.alt] : c.it.name, id = "x" + t0 + "i" + i; E.extras.push({ id, space: "common", item: nm, qty: q, ...itwCatOf(byName[nm] || c.it) }); out.res.push({ i, key: id }); return }
+      const id = "x" + t0 + "m" + i, x = { id, space: "common", proc: pr, name: c && c.it.kind === "노무" && /^(인건비|작업비|인부|노무|일당)$/.test(String(r.nm || "").trim()) ? custName(aliasOf(c.it.name)) : String(r.nm || "").trim() || (c ? aliasOf(c.it.name) : "직접 입력"),
+        unit: r.unit || "식", qty: q, price: "", note: "", grp: S.id, incl: r.inc.slice(), ...(st ? { at: st.key } : {}), cat: "" };
+      if (r.amt > 0) { x.price = Math.round(r.amt / q); o.mineD = Math.round(x.price * q) - r.amt }   // 내 값 (마진을 바꿔도 그대로) — (v108) 단가는 정수 · 수량 × 단가 = 금액
+      else if (r.pb > 0) { x.price = r.pb; x.pb = r.pb; x.calc = true }   // 회사 기본 단가 (추천) — 공정 마진을 바꾸면 같이 움직인다
+      else { out.free.push({ x, q, i }); o.free = true }   // 금액 없음 → 남은 금액을 받는다 (정한 금액이 없으면 ‘별도 협의’)
+      E.extras.push(x); out.res.push({ i, key: id }) });
+    const Ra = compute0(), ba = Ra.byProc[pr] || { amt: 0, amt0: 0, cost: 0 }, ms0 = (E.mgSet || {})[pr], V = out.V = itwVals(S, ba, ms0);   // ③ 세 칸
+    let setMg = false, T = V.p;
+    if (V.tgt) {
+      if (!(T > 0)) out.err = "견적 금액을 정할 수 없습니다 — 원가와 마진, 또는 견적 금액을 넣어 주세요.";
+      else if (V.c > 0 && V.c >= T) out.err = `견적 금액(${won(T)}원)이 원가(${won(V.c)}원)보다 작거나 같습니다 (손해).`;
+      else if (V.c > 0 && V.m !== null && V.m > 0.9) out.err = "마진이 90%를 넘는 금액은 받지 않습니다.";
+      else if (out.free.length) { const k0 = ms0 ? (((Ra.byProc[pr] || {}).mg || {}).k || 1) : 1, rest = T - (ba.amt || 0), o2 = { rows: {} };   // 금액 없는 품목이 남은 금액을 고르게 받는다
+        if (!(rest >= out.free.length)) out.err = `남은 금액이 없습니다 — 견적 금액(${won(T)}원)이 지금 들어 있는 줄의 합(${won(ba.amt || 0)}원)보다 커야 금액이 없는 품목에 나뉩니다.`;
+        else if (!itwDist(o2, out.free.map(f => ({ x: { i: f.i }, w: 1, q: f.q, how: "rest" })), rest)) out.err = "견적 금액이 너무 작아 금액이 없는 품목마다 1원 이상을 줄 수 없습니다.";
+        else { const xc = V.cSet ? Math.max(0, Math.round(V.c) - Math.round(ba.cost0 ?? ba.cost ?? 0)) : 0; let cs = 0;   // 새 품목의 원가 = 정한 원가에서 들어 있는 줄의 원가를 뺀 나머지(금액 비율로) — 원가를 안 고쳤으면 0 (지금 원가가 공정 원가 전체)
+          const canRecv = !noCost() && Ra.lines.some(l => l.proc === pr && l.mgOk && l.price0 > 0 && ((+l.qty === 1 && l.unit !== "인") || l.lump));
+          out.left = itwInt(o2, out.free, canRecv);   // (v108) 깔끔한 단가 — 끝자리는 수량 1 인 새 품목 → 들어 있는 수량 1 · 1식 줄 → 두 줄 조합
+          out.free.forEach((f, j) => { const a = o2.rows[f.i].amt; f.x.price = k0 === 1 ? o2.rows[f.i].price : (f.q === 1 ? Math.round(a / k0) : (st => Math.max(st, Math.round(a / f.q / k0 / st) * st))(itwSt(a / f.q / k0))); f.x.calc = true; const cc = j === out.free.length - 1 ? xc - cs : Math.round(xc * a / rest); cs += cc; f.x.cost = cc / f.q }) } } }
+    if (V.cSet && !out.err) { const bc = compute0().byProc[pr] || { cost: 0, amt0: 0 }; E.costOv = E.costOv || {}; E.costAt = E.costAt || {}; const c0 = Math.round(bc.cost0 ?? bc.cost);   // 원가 칸 — 견적 합계 칸의 원가와 같은 값(E.costOv)
+      if (Math.round(V.c) === c0) { delete E.costOv[pr]; delete E.costAt[pr] } else { E.costOv[pr] = Math.round(V.c); E.costAt[pr] = bc.amt0 || 0 }
+      if (E.mgOv) { delete E.mgOv[pr]; if (!Object.keys(E.mgOv).length) delete E.mgOv } for (const k of ["costOv", "costAt"]) if (!Object.keys(E[k]).length) delete E[k] }
+    if (V.follow && ms0) { delete ms0.k; delete ms0.tIn; delete ms0.tw; setMg = true }
+    if (V.tgt && !out.err) {
+      if (out.free.length) { const recv = Ra.lines.some(l => l.proc === pr && l.mgOk && l.price0 > 0 && ((+l.qty === 1 && l.unit !== "인") || l.lump));   // 끝자리를 받을 줄(수량 1 · 1식)이 들어 있는 줄에 있으면 견적 합계 칸과 같은 길로 받게 한다
+        if ((ms0 || (out.left && recv)) && !noCost()) { const cb = ((compute0().byProc[pr] || {}).cost) || 0;   // 이미 마진을 정해 둔 공정이면 정한 금액으로 다시 맞춘다 (들어 있는 줄은 그 금액 그대로)
+          if (cb > 0 && cb < T) { E.mgSet = E.mgSet || {}; E.mgSet[pr] = { m: 1 - cb / T, tw: T, tIn: true, c: Math.round(cb) }; setMg = true } else out.err = `넣은 뒤 원가(${won(Math.round(cb))}원)가 견적 금액(${won(T)}원)보다 크거나 같습니다 (손해).` } }
+      else if (noCost()) out.err = "원가표가 없는 화면에서는 정한 금액을 들어 있는 줄에 나눌 수 없습니다 — 금액이 없는 품목을 더하면 그 품목이 남은 금액을 받습니다.";
+      else if (!(V.c > 0)) out.err = "원가가 없어 마진으로 금액을 정할 수 없습니다 — 원가를 넣어 주세요.";
+      else { E.mgSet = E.mgSet || {}; E.mgSet[pr] = V.pp ? { m: 1 - V.c / T, tw: T, tIn: true, c: Math.round(V.c) } : { m: V.m }; setMg = true;   // 견적 합계 칸과 같은 길 (mgSplit)
+        if (E.mgOv) { delete E.mgOv[pr]; if (!Object.keys(E.mgOv).length) delete E.mgOv } } }
+    const R2 = out.R2 = compute0(), b2 = R2.byProc[pr] || { amt: 0, cost: 0 }, g = b2.mg || {};
+    if (setMg && !out.err) { if (g.err) out.err = g.err; else if (!g.fresh && !(g.k > 0)) out.err = "원가를 볼 수 있는 화면에서만 마진으로 금액을 정합니다."; else if (g.k > 0 && (g.k < 0.5 || g.k > 2)) out.big = g.k }
+    { const ms2 = (E.mgSet || {})[pr]; if (ms2 && !out.err) { if (g.fresh) E.mgSet[pr] = g.fresh; else if (g.nc && g.k > 0) E.mgSet[pr] = { ...ms2, k: g.k, r: 0, dp: 0, ab: null, a0: g.a0, f0: g.f0, t: b2.amt } } }   // (v108) 창으로 넣은 공정은 지금 금액으로 고정 — 원가표가 있는 화면 · 없는 화면 어디서 열어도 미리 본 금액 그대로
+    if (V.tgt && !out.err && Math.round(b2.amt) !== Math.round(T)) out.note = `깔끔한 단가로 맞춰 정한 금액(${won(T)}원)과 ${won(Math.abs(b2.amt - T))}원 차이 — ${won(b2.amt)}원으로 들어갑니다`;
+    if (!out.err && !noCost() && b2.amt > 0 && b2.cost >= b2.amt && (V.tgt || V.cSet)) out.err = `넣은 뒤 ${PROC_LABEL[pr] || pr}의 원가(${won(Math.round(b2.cost))}원)가 견적 금액(${won(b2.amt)}원)보다 크거나 같습니다 (손해).`;
+    out.after = {}; out.afterP = {}; for (const gg of itwGroups(pr, R2).values()) { out.after[gg.rk] = gg.amt; const m = gg.main; if (m) out.afterP[gg.rk] = [m.lump ? 1 : m.qty, m.lump ? m.amt : m.price, m.amt] }
+    for (const x of out.res) { const ls = R2.all.filter(l => l.proc === pr && (x.lid ? l.lid === x.lid : l.key === x.key)), o = out.rows[x.i]; o.amt = ls.reduce((a, l) => a + l.amt, 0); const mn = ls.find(l => l.key === "ln|" + x.lid) || ls[0] || {}; o.qty = mn.qty || 0; o.uq = mn.lump ? 1 : o.qty; o.price = mn.lump ? mn.amt : mn.price; o.one = mn.amt; if (o.amt <= 0 && !(o.free && !V.tgt) && o.qty > 0) o.zero = true; if (!ls.length) o.zero = true }
+    out.pAfter = b2.amt; out.cAfter = b2.cost; out.total = R2.total; out.dTotal = R2.total - keepR.total; out.dSum = R2.sum - keepR.sum;
+  } catch (e) { out.err = "미리 계산하지 못했습니다: " + String(e && e.message || e) } finally { if (!live) { E = keepE; R = keepR } }
   return out;
 }
-function itwRoute(g, r, o) {                           // 그 줄을 어떻게 넣나: 회사 기본 단가 그대로(원가 · 금액을 안 넣은 묶음)면 공사 줄 · 단가표 품목, 아니면 직접 넣은 줄
-  const c = r.cands[r.pick]; if (!c || !(r.pb > 0) || o.how !== "base") return { t: "x", c };
-  if (c.t === "line") { if (r.force) return { t: "x", c }; const st = lnState(c.l), live = st.on && !st.opt; if (!live) return { t: "line", c, live };
-    const same = (st.alt || 0) === c.alt; if (same && r.q == null) return { t: "dup", c, live };
-    if (r.replace) return { t: "line", c, live, rep: true };   // 실장이 그 줄에서 ‘바꾸기’를 골랐을 때만 켜져 있는 줄을 고친다
-    return { t: "plus", c, live, same, cur: itwCur(c.l) } }   // (v106) 이미 켜진 줄에 수량을 적으면 따로 더한다 (켜진 줄은 그대로)
-  const old = E.extras.find(x => x.item === c.it.name && !x.film); if (r.force) return { t: "item", c, old };
-  if (old && r.q == null) return { t: "dup", c, old }; if (old && r.replace) return { t: "dup", c, old, rep: true };
-  return { t: old ? "plus" : "item", c, old, same: true, cur: old ? { q: +old.qty || 0, u: c.it.unit || "", nm: aliasOf(c.it.name) } : null };
-}
-const c2nm = c => c.t === "line" ? c.l.items[c.alt] : c.it.name;
-function itwCur(l) { const x = (R.lines || []).find(z => z.key === "ln|" + l.id) || (R.lines || []).find(z => z.lid === l.id); return x ? { q: x.qty, u: x.unit === "인" ? "인" : x.unit, nm: aliasOf(x.name) } : { q: 0, u: "", nm: l.name } }
-function itwClash() {                                 // (v106) 한꺼번에 적은 줄 가운데 같은 공사 줄 · 같은 단가표 품목에 걸린 뒤쪽 줄 → { "g|i": 앞 줄 이름 }
-  const seen = new Map(), out = {}; ITW.groups.forEach((g, gi) => { if (g.skip) return; const S = itwSplit(g); g.rows.forEach((r, i) => { if (!itwLiveR(r)) return; const rt = itwRoute(g, r, S.rows[i] || {}); if (!["line", "dup", "item", "plus"].includes(rt.t) || !rt.c) return;
-    const k = rt.c.t === "line" ? "l:" + rt.c.l.id : "i:" + rt.c.it.name; if (seen.has(k)) out[gi + "|" + i] = seen.get(k); else seen.set(k, r.nm || r.src) }) }); return out }
-function itwApply(groups) {                            // 지금 E 에 넣는다 → [{ g, i, what: on · changed · already · add, lid | key }]
-  const res = [], t0 = Date.now().toString(36);
-  groups.forEach((g, gi) => { if (g.skip || !g.proc) return; const S = itwSplit(g), hasT = S.V.p > 0, st = itwStep(g.proc);
-    g.rows.forEach((r, i) => { if (!itwLiveR(r)) return; const o = S.rows[i] || {}, rt = itwRoute(g, r, o), c = rt.c, tag = { g: gi, i };
-      if (rt.t === "plus") { const nm = c.t === "line" ? c.l.items[c.alt] : c.it.name, id = "x" + t0 + gi + "p" + i; E.extras.push({ id, space: "common", item: nm, qty: r.q != null ? r.q : 1, ...itwCatOf(byName[nm] || c.it) }); res.push({ ...tag, what: "plus", key: id }); return }   // 켜진 줄은 그대로 · 같은 품목을 따로 더한다
-      if (rt.t === "dup") { const l = c.t === "line" ? c.l : null; if (r.q != null && rt.rep) { if (l) setLn(l, { q: r.q }); else rt.old.qty = r.q; res.push({ ...tag, what: "changed", ...(l ? { lid: l.id } : { key: rt.old.id }) }) } else res.push({ ...tag, what: "already", ...(l ? { lid: l.id } : { key: rt.old.id }) }); return }
-      if (rt.t === "line") { const l = c.l, s0 = lnState(l), u = (byName[l.items[c.alt]] || {}).unit; let q = r.q; if (q != null && u === "㎡" && /평/.test(r.unit)) q = r1(q * 3.3058);
-        if (!rt.live) { lnSetAll(l, true); if (s0.opt) setLn(l, { opt: false }) } const p = {}; if ((lnState(l).alt || 0) !== c.alt) p.alt = c.alt; if (q != null) p.q = q; if (Object.keys(p).length) setLn(l, p);
-        res.push({ ...tag, what: rt.live ? "changed" : "on", lid: l.id }); return }
-      if (rt.t === "item") { const id = "x" + t0 + gi + "i" + i; E.extras.push({ id, space: "common", item: c.it.name, qty: r.q != null ? r.q : 1, ...itwCatOf(c.it) }); res.push({ ...tag, what: "add", key: id }); return }
-      if (!(o.amt > 0) && !r.nm) return; const id = "x" + t0 + gi + "m" + i, q = r.q != null ? r.q : 1;
-      E.extras.push({ id, space: "common", proc: g.proc, name: c && c.it.kind === "노무" && /^(인건비|작업비|인부|노무|일당)$/.test(String(r.nm || "").trim()) ? custName(aliasOf(c.it.name)) : String(r.nm || "").trim() || (c ? aliasOf(c.it.name) : "직접 입력"), unit: r.unit || "식", qty: q, price: o.amt > 0 ? (q ? o.amt / q : o.amt) : "", note: "", ...(o.cost > 0 ? { cost: q ? o.cost / q : o.cost } : {}),
-        ...(hasT && !o.mine ? { calc: true } : {}), ...(hasT ? { grp: g.id } : {}), ...(r.pb > 0 && !hasT ? { pb: r.pb } : {}), incl: r.inc.slice(), ...(st ? { at: st.key } : {}), cat: "" });
-      res.push({ ...tag, what: "add", key: id }) }) });
-  return res;
-}
-function itwCalc() {                                   // 넣었을 때를 미리 계산 (지금 견적 E 는 그대로)
-  const keep = E, keepR = R, out = { rows: {}, d: 0, total: R.total };
-  try { E = normEst(deep(E)); const res = itwApply(ITW.groups), r2 = compute0();
-    for (const x of res) { const ls = r2.all.filter(l => x.lid ? l.lid === x.lid : l.key === x.key), main = ls.find(l => l.key === "ln|" + x.lid) || ls[0];
-      out.rows[x.g + "|" + x.i] = { what: x.what, qty: main ? main.qty : 0, amt: ls.reduce((a, l) => a + l.amt, 0) } }
-    out.total = r2.total; out.d = r2.total - keepR.total; out.dSum = r2.sum - keepR.sum; out.byP = {}; for (const p of PROCS) { const a = (r2.byProc[p] || {}).amt || 0, b = (keepR.byProc[p] || {}).amt || 0; if (a !== b) out.byP[p] = [b, a] } } catch (e) { out.err = String(e && e.message || e) } finally { E = keep; R = keepR }
-  return out;
-}
-const ITW_WHAT = { on: ["공사 줄을 켬", "ok"], changed: ["수량 · 종류 바꿈", "ok"], plus: ["따로 더함", "ok"], already: ["이미 들어 있음", "sm"], add: ["줄 추가", "ok"] };
-const ITW_HOW = { ratio: "회사 기본 단가 비율", avg: "기본 단가 평균만큼", even: "고르게 나눔", baseKeep: "회사 기본 단가 (추천)", restEven: "남은 금액을 고르게", mine: "내 값", own: "직접 적은 금액", base: "회사 기본 단가", none: "" };
+const itwChanged = S => !!(Object.keys(S.ed).length || S.rows.some(itwLiveR) || S.inp.length);
+function itwShown(S, P) { const V = P.V || {}, pin = f => S.inp.includes(f) && (f === "m" ? S.m !== null : S[f] > 0), ok = !P.err && P.R2, c = pin("c") ? +S.c : ok ? Math.round(P.cAfter || 0) : Math.round(V.c || 0), p = pin("p") ? +S.p : ok ? (P.pAfter || 0) : (V.p || 0);   // 손대지 않은 칸 = 넣은 뒤 실제 값
+  return { c, p, m: pin("m") ? +S.m : p > 0 && c > 0 ? (p - c) / p : null, pin } }
+function itwPickHtml() {
+  return `<div class="card ivcard"><div class="hd"><h2>품목 고치기 · 더하기</h2><span class="spacer"></span><button type="button" class="btn sm" data-itwclose>닫기</button></div><div class="bd"><p class="ivlead">어느 공정을 고칠까요?</p>
+    <div class="ivpick">${PROCS.map(p => { const b = R.byProc[p]; return `<button type="button" class="ivpb${b && b.amt > 0 ? " has" : ""}" data-ivproc="${esc(p)}"><b>${esc(PROC_LABEL[p] || p)}</b><small>${b && b.amt > 0 ? won(b.amt) + "원" : "아직 없음"}</small></button>` }).join("")}</div></div></div>` }
+function itwDoneHtml() {
+  const S = ITW, d = S.done, steps = STEPS(), lab = PROC_LABEL[S.proc] || S.proc;
+  return `<div class="card ivcard"><div class="hd"><h2>${esc(lab)} — 넣었습니다</h2><span class="spacer"></span><button type="button" class="btn sm" data-itwclose>닫기</button></div><div class="bd itwdone">
+    <p class="ivlead">${esc(lab)} ${won(d.a0)}원 → <b>${won(d.a1)}원</b> · 총 합계 ${won(d.t0)}원 → <b>${won(d.t1)}원</b></p>
+    <ul>${d.items.map(t => `<li>${t}</li>`).join("")}${d.res.map(x => { const r = S.rows[x.i], at = x.lid ? { lid: x.lid, say: "넣은 줄입니다." } : { key: x.key, say: "넣은 줄입니다." }, l = x.lid ? lineById(x.lid) : null, xl = !l && (R.all || R.lines).find(z => z.key === x.key), sk = l ? stepOfLine(l) : xl ? (xl.at || (itwStep(xl.proc) || {}).key) : "", gi = steps.findIndex(s => s.key === sk), amt = l ? R.lines.filter(z => z.lid === x.lid).reduce((a, z) => a + z.amt, 0) : xl ? xl.amt : 0;
+      return `<li>더함: ${esc(r ? (r.nm || r.src) : "")} ${won(amt)}원${gi >= 0 ? ` <button type="button" class="lk" data-goto="${gi}"${atAttr({ at })}>그 줄로 가기 ›</button>` : ""}</li>` }).join("")}</ul>
+    <div class="toolbar"><button type="button" class="btn" id="itwUndo">↺ 되돌리기</button><button type="button" class="btn" id="itwMore">더 고치기</button><button type="button" class="btn primary" data-itwclose>닫기</button></div>
+    <p class="note">넣은 줄은 그 단계에서도 수량 · 금액을 고칠 수 있습니다. 원가 · 마진은 고객 견적서에 나가지 않습니다.</p></div></div>` }
 function itwHtml() {
-  const S = ITW, sc = itwCost(), C = !S.done && S.groups.some(g => !g.skip && g.rows.some(itwLiveR)) ? itwCalc() : null, steps = STEPS(), CL = S.done ? {} : itwClash();
-  const fld = (k, f, v, calc, lab, cls) => `<label class="itwf${calc ? " calc" : ""}${cls ? " " + cls : ""}"><small>${lab}${calc ? ` <b${calc === "rec" ? ' class="rec"' : ""}>${calc === "rec" ? "추천" : "계산"}</b>` : ""}</small><input data-itg="${k}|${f}" inputmode="${f === "m" ? "decimal" : "numeric"}" autocomplete="off" value="${esc(v)}" aria-label="${lab}"></label>`;
-  const grp = (g, gi) => { if (g.skip) return ""; const Sp = itwSplit(g), V = Sp.V, pm = itwPm(g.proc), pb = g.proc && R.byProc[g.proc] ? R.byProc[g.proc].amt : 0, hasT = V.p > 0;
-    const head = `<div class="itwgh"><label class="itwf"><small>공정</small><select data-itg="${gi}|proc" aria-label="공정"${g.proc ? "" : ' class="need"'}><option value="">공정 고르기</option>${PROCS.map(p => `<option value="${p}"${p === g.proc ? " selected" : ""}>${esc(PROC_LABEL[p])}</option>`).join("")}</select></label>
-      ${sc ? fld(gi, "c", V.c > 0 ? won(V.c) : "", V.calc === "c", "원가") + fld(gi, "m", V.m !== null ? mgPct(V.m) : "", V.mDef ? "rec" : V.calc === "m", "마진 %", "itwm") : ""}<span class="itwarr">→</span>${fld(gi, "p", V.p > 0 ? won(V.p) : "", V.calc === "p", "고객 금액", "itwp")}
-      <div class="itwgs">${[sc && V.mDef ? `<span class="itwrec on">회사 기본 마진 <b>${mgPct(V.m)}%</b> (추천)</span>` : sc && pm !== null && g.inp.includes("m") && g.m !== null && Math.abs(g.m - pm) > 0.0005 ? `<span><span class="chip warn">내 값</span> <button type="button" class="lk" data-itgmdef="${gi}">↺ 회사 기본 마진 ${mgPct(pm)}%로</button></span>` : "",
-        V.hint && sc ? `<span class="note">${esc(V.hint)}</span>` : "", Sp.tooSmall ? `<b class="down">고객 금액이 너무 작아 품목 줄마다 1원 이상을 줄 수 없습니다 — 고객 금액을 올리거나 품목 줄을 줄여 주세요</b>` : "", Sp.over ? `<span class="note">회사 기본 단가의 합(${won(Sp.over)}원)이 고객 금액보다 커서 비율로 나눴습니다</span>` : "", Sp.changed ? `<b class="down">${won(V.p)} → ${won(Sp.T)}원${V.c > 0 && Sp.m1 !== undefined ? ` · 마진 ${mgPct(V.m)} → ${mgPct(Sp.m1)}%` : ""}</b>` : "",
-        !hasT && Sp.T > 0 ? `<span class="note">원가 · 금액을 넣지 않아 품목마다 회사 기본 단가 · 적은 금액으로 넣습니다</span>` : "",
-        g.proc && C && C.byP && C.byP[g.proc] ? `<span class="note">넣으면 ${esc(PROC_LABEL[g.proc])} 견적 금액 ${won(C.byP[g.proc][0])} → <b>${won(C.byP[g.proc][1])}원</b> (${C.byP[g.proc][1] >= C.byP[g.proc][0] ? "+" : "−"}${won(Math.abs(C.byP[g.proc][1] - C.byP[g.proc][0]))}원)</span>` : g.proc && pb > 0 ? `<span class="note">지금 ${esc(PROC_LABEL[g.proc])} 견적 금액 ${won(pb)}원 — 여기에 더해집니다</span>` : ""].filter(Boolean).join(" · ")}</div>
-      <button type="button" class="itwx" data-itgdel="${gi}" title="이 공사 묶음 빼기" aria-label="이 공사 묶음 빼기">×</button></div>`;
-    const row = (r, i) => { if (r.skip) return ""; const o = Sp.rows[i] || { amt: 0, how: "none" }, v = C && C.rows[gi + "|" + i], k = gi + "|" + i, cd = r.cands[r.pick], rt = itwLiveR(r) ? itwRoute(g, r, o) : { t: "" }, a = v && (rt.t === "line" || rt.t === "dup" || rt.t === "plus") ? v.amt : o.amt;
-      const subs = [cd && r.pb > 0 ? `<span class="itwrec${o.how === "base" ? " on" : ""}">회사 기본 단가 (추천) <b>${won(r.pb)}원</b>/${esc(cd.it.unit || "")}${r.cands.length > 1 ? ` <select data-itrpick="${k}" aria-label="다른 품목">${r.cands.map((x, j) => `<option value="${j}"${j === r.pick ? " selected" : ""}>${esc(aliasOf(x.it.name))} · ${won(itwBaseP(x))}원</option>`).join("")}</select>` : ` <small>${esc(aliasOf(cd.it.name))}</small>`}</span>` : "",
-        o.mine && cd && r.pb > 0 ? `<button type="button" class="lk" data-itrbase="${k}">↺ ${hasT ? "계산된 금액으로" : "회사 기본 단가로"}</button>` : o.mine && hasT ? `<button type="button" class="lk" data-itrbase="${k}">↺ 계산된 금액으로</button>` : "",
-        CL[k] ? `<b class="down">위 줄(‘${esc(CL[k])}’)과 같은 공사 줄입니다 — 하나만 넣을 수 있습니다. 하나를 지우거나 <button type="button" class="lk" data-itrforce="${k}">따로 넣기</button></b>` : rt.t === "dup" && !rt.rep ? `<span class="down">이미 들어 있음 — <button type="button" class="lk" data-itrforce="${k}">그래도 따로 넣기</button></span>` : "",
-        rt.t === "plus" ? `<span class="note">이미 ${esc(rt.cur.nm)} ${esc(String(rt.cur.q))}${esc(rt.cur.u)}이(가) 들어 있습니다 — ${rt.same ? "" : esc(aliasOf(c2nm(rt.c))) + " "}${esc(String(r.q ?? 1))}${esc(r.unit)}을(를) 더합니다 · <button type="button" class="lk" data-itrrep="${k}">더하지 않고 그 줄을 ${rt.same ? esc(String(r.q)) + esc(r.unit) + "(으)로" : "이 종류로"} 바꾸기</button></span>` : "",
-        rt.rep ? `<span class="note">켜져 있는 줄을 바꿉니다 · <button type="button" class="lk" data-itrrep="${k}">바꾸지 않고 따로 더하기</button></span>` : "",
-        r.labDef > 0 && !cd ? `<span class="itwrec${o.how === "base" ? " on" : ""}">회사 기본 인건비 단가 (추천) <b>${won(r.labDef)}원</b>/인 <small>이 공정에 인건비 품목이 없어 직접 넣은 줄로 넣습니다</small></span>` : "",
-        v && v.what !== "add" && v.what !== "plus" && rt.t !== "dup" ? `<span class="chip ${ITW_WHAT[v.what][1]}">${ITW_WHAT[v.what][0]}</span>` : "", r.src && r.src !== r.nm ? `<small class="note">적은 글: ${esc(r.src)}</small>` : ""].filter(Boolean).join(" · ");
-      return `<tr class="itwr"><td><input class="itwnm" data-itr="${k}|nm" value="${esc(r.nm)}" placeholder="품목 이름 (예: 철거 공사)" aria-label="품목 이름"></td>
-        <td><span class="itwq"><input data-itr="${k}|q" inputmode="decimal" value="${r.q != null ? esc(r.q) : ""}" placeholder="${v && v.qty && rt.t !== "x" ? esc(v.qty) : 1}" aria-label="수량"><select data-itr="${k}|unit" aria-label="단위">${[...new Set([r.unit, ...XUNITS])].map(u => `<option${u === r.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></span></td>
-        <td><label class="itwf${o.mine || o.how === "none" ? "" : " calc"}"><small>${o.mine ? '<span class="chip warn">내 값</span>' : esc(ITW_HOW[o.how] || "")}</small><input data-itr="${k}|amt" inputmode="numeric" value="${a > 0 ? won(a) : ""}" placeholder="금액" aria-label="금액"></label></td>
-        <td class="r">${sc && o.cost > 0 ? `<small class="note">원가 ${won(o.cost)}</small>` : ""}${(r.q ?? 1) !== 1 && o.price > 0 ? `<small class="note">${esc(r.unit)}당 ${won(o.price)}</small>` : ""}</td>
-        <td><div class="itwinc">${INC_K.map(x => `<label><input type="checkbox" data-itrinc="${k}|${x}"${r.inc.includes(x) ? " checked" : ""}>${x}</label>`).join("")}</div><small class="labb ${r.inc.includes("인건비") ? "in" : "sep"}">${r.inc.includes("인건비") ? "인건비 포함" : "인건비 별도"}</small></td><td><button type="button" class="itwx" data-itrdel="${k}" title="이 품목 줄 빼기" aria-label="이 품목 줄 빼기">×</button></td></tr>
-        ${subs ? `<tr class="itws"><td colspan="6">${subs}</td></tr>` : ""}` };
-    return `<section class="itwg">${head}<div class="itwt"><table><thead><tr><th>품목 이름</th><th>수량 · 단위</th><th>나뉜 금액</th><th></th><th>포함된 것</th><th></th></tr></thead><tbody>${g.rows.map(row).join("")}</tbody></table></div>
-      <div class="itwgf"><button type="button" class="btn sm" data-itgrow="${gi}">＋ 품목 줄</button>${hasT ? `<span class="note">나뉜 금액의 합 = <b>${won(Sp.T)}원</b>${V.c > 0 ? ` · 원가 합 ${won(V.c)}원` : ""}</span>` : ""}</div></section>` };
-  const done = S.done;
-  const doneHtml = done ? `<div class="itwdone"><b>${done.n}개를 넣었습니다 · 합계 ${won(done.t0)}원 → ${won(done.t1)}원</b><ul>${done.res.map(x => { const g = S.groups[x.g], r = g && g.rows[x.i], at = x.lid ? { lid: x.lid, say: "넣은 줄입니다." } : { key: x.key, say: "넣은 줄입니다." }, l = x.lid ? lineById(x.lid) : null, xl = !l && (R.all || R.lines).find(z => z.key === x.key), sk = l ? stepOfLine(l) : xl ? (xl.at || (itwStep(xl.proc) || {}).key) : "", gi = steps.findIndex(s => s.key === sk);
-      return `<li>${esc(r ? (r.nm || r.src) : "")} → ${esc(ITW_WHAT[x.what][0])}${xl ? ` ${won(xl.amt)}원` : ""}${gi >= 0 ? ` <button type="button" class="lk" data-goto="${gi}"${atAttr({ at })} data-itwclose>그 줄로 가기 ›</button>` : ""}</li>` }).join("")}</ul>
-      <div class="toolbar"><button type="button" class="btn" id="itwUndo">↺ 되돌리기</button><button type="button" class="btn" id="itwMore">더 적어 넣기</button><button type="button" class="btn primary" data-itwclose>닫기</button></div><p class="note">넣은 줄은 그 뒤에도 수량 · 금액을 고칠 수 있습니다. ‘계산된 금액’ 줄은 견적 합계에서 그 공정의 마진을 바꾸면 같이 움직입니다.</p></div>` : "";
-  return `<div class="itwwrap"><div class="card itwl1"><div class="hd"><h2>여러 개 한꺼번에 적기</h2></div><div class="bd"><textarea id="itwTxt" rows="7" placeholder="세면대&#10;욕실 수전 2개&#10;강마루 30평" aria-label="여러 개 한꺼번에 적기 (한 줄에 하나씩)">${esc(S.txt)}</textarea><button type="button" class="btn" id="itwFind">찾아서 줄로 →</button><p class="note">도움 기능입니다 — 한 줄에 하나씩 적으면 공정마다 묶음으로 채웁니다. 단가표에 있으면 회사 기본 단가가 들어갑니다.</p></div></div>
-    <div class="card itwl2"><div class="hd"><h2>품목 적어 넣기</h2><span class="spacer"></span><button type="button" class="btn sm" data-itwclose>닫기</button></div><div class="bd">
-    ${done ? doneHtml : `<p class="itwhow">${sc ? "<b>원가와 마진을 한 번만 넣으면 고객 금액이 나오고 아래 품목들에 나뉘어 들어갑니다.</b> <span class=\"note\">원가와 마진, 또는 원가와 고객 금액 — 둘만 넣으면 나머지는 계산됩니다. 원가 · 마진은 고객 견적서에 나가지 않습니다.</span>" : "<b>고객 금액을 넣으면 아래 품목들에 나뉘어 들어갑니다.</b>"} <span class="note">공정과 품목 이름은 실장님이 적습니다 (단가표에 없어도 됩니다).</span></p>
-      ${S.groups.map(grp).join("")}
-      <div class="toolbar itwgo"><button type="button" class="btn" id="itwGrp">＋ 공사 묶음</button><button type="button" class="btn primary" id="itwAdd">견적에 넣기${C && !C.err && C.dSum ? ` (${C.dSum < 0 ? "−" : ""}${won(Math.abs(C.dSum))}원)` : ""}</button>${C && !C.err && C.dSum ? `<span class="note">공정 금액 기준${(o => o.length ? ` · 함께 바뀌는 공정: ${o.map(p => `${esc(PROC_LABEL[p])} ${C.byP[p][1] >= C.byP[p][0] ? "+" : "−"}${won(Math.abs(C.byP[p][1] - C.byP[p][0]))}원`).join(" · ")}` : "")(Object.keys(C.byP || {}).filter(p => !S.groups.some(g => !g.skip && g.proc === p)))} · 총 합계는 기업이윤 · 부가세가 붙어 ${C.d >= 0 ? "+" : "−"}${won(Math.abs(C.d))}원</span>` : ""}${ITW_ARM ? ' <b class="down">금액이 없는 줄은 ‘별도 협의’로 나갑니다 — 그대로 넣으려면 한 번 더 누르세요</b>' : ""}</div>${C && C.err ? `<p class="note down">미리 계산하지 못했습니다: ${esc(C.err)}</p>` : ""}`}</div></div></div>`;
+  const S = ITW; if (S.done) return itwDoneHtml(); if (!S.proc) return itwPickHtml();
+  const pr = S.proc, lab = PROC_LABEL[pr] || pr, P = itwPlan(false), V = P.V || {}, sc = itwCost(), now = itwNow(pr), list = itwList(pr), A = P.after || {}, sh = itwShown(S, P);
+  const fld = (f, v, nm, cls) => { const pin = sh.pin(f), calc = !pin && S.inp.length && V.calc === f; return `<label class="ivf${pin ? " pin" : ""}${calc ? " calc" : ""}${cls ? " " + cls : ""}"><small>${nm}${pin ? " <b>적은 값</b>" : calc ? " <b>계산</b>" : ""}</small><input data-ivf="${f}" inputmode="${f === "m" ? "decimal" : "numeric"}" autocomplete="off" value="${esc(v)}" aria-label="${lab} ${nm}"></label>` };
+  const money = `<div class="ivm">${sc ? fld("c", sh.c > 0 ? won(sh.c) : "", "원가") + fld("m", sh.m !== null && sh.c > 0 ? mgPct(sh.m) : "", "마진 %", "m") + '<span class="ivarr">→</span>' : ""}${fld("p", sh.p > 0 ? won(sh.p) : "", "견적 금액", "p")}${S.inp.length ? '<button type="button" class="lk" data-ivreset>↺ 지금 값으로</button>' : ""}</div>
+    ${sc ? `<div class="ivhint">${(E.mgSet || {})[pr] ? "마진을 정해 둔 공정입니다 · 원가를 고치면 그 마진대로 견적 금액이 따라 바뀝니다 · 금액을 정하려면 견적 금액을 적으세요" : "원가만 고치면 마진이 다시 계산됩니다 · 금액을 바꾸려면 마진 %나 견적 금액을 적으세요"}</div>` : ""}
+    <div class="ivnow">지금: ${sc ? `원가 ${won(now.c)}원 · 마진 ${now.m !== null ? mgPct(now.m) + "%" : "-"} · ` : ""}견적 금액 ${won(now.p)}원${(E.mgSet || {})[pr] ? " · 견적 합계에서 금액 조정됨" : ""}</div>`;
+  const rowL = o => { const d = S.ed[o.rk] || {}, off = !!d.off, a1 = A[o.rk] || 0, qp = (P.afterP || {})[o.rk], ch = !off && Math.round(a1) !== Math.round(o.amt), gi = STEPS().findIndex(s => s.key === o.step), at = o.ln ? { lid: o.ln.id, say: "이 줄입니다." } : { key: o.rk.slice(2), say: "이 줄입니다." };
+    return `<div class="ivr${off ? " off" : ""}${S.mark === o.rk ? " mark" : ""}${ch || d.q != null || d.nm != null || d.amt != null ? " ch" : ""}" data-ivrk="${esc(o.rk)}">
+      <div class="ivn">${o.kind === "xd" && !off ? `<input class="ivnm" data-ive="${esc(o.rk)}|nm" value="${esc(d.nm ?? o.nm)}" aria-label="품목 이름">` : `<b>${esc(o.nm)}</b>`}${o.kind === "xd" ? ' <small class="ivtag">직접 넣음</small>' : ""}${o.kind === "ro" && gi >= 0 ? ` <button type="button" class="lk" data-goto="${gi}"${atAttr({ at })}>그 단계에서 고치기 ›</button>` : ""}</div>
+      <div class="ivq">${o.qEd && !off ? `<input data-ive="${esc(o.rk)}|q" inputmode="decimal" value="${esc(String(d.q ?? o.q))}" aria-label="수량">` : `<span>${off ? "-" : esc(String(o.q))}</span>`}<i>${esc(o.u || "")}</i></div>
+      <div class="iva">${o.kind === "xd" && !off ? `<input data-ive="${esc(o.rk)}|amt" inputmode="numeric" value="${won(d.amt ?? o.amt)}" aria-label="금액" title="그 견적에만 쓰는 내 금액">${ch ? `<span>${won(o.amt)} → <b>${won(a1)}원</b></span>` : ""}` : `<span>${off ? `<s>${won(o.amt)}</s> → 0원` : ch ? `${won(o.amt)} → <b>${won(a1)}원</b>` : `<b>${won(o.amt)}원</b>`}</span>`}${ch && qp && qp[0] !== 1 ? `<small class="ivqp">${esc(String(qp[0]))} × ${won(qp[1])} = ${won(qp[2])}</small>` : ""}</div>
+      <div class="ivb">${o.kind === "ro" ? "" : off ? `<button type="button" class="btn sm" data-iveon="${esc(o.rk)}">↺ 되살리기</button>` : `<button type="button" class="btn ghost sm" data-iveoff="${esc(o.rk)}">빼기</button>`}</div></div>` };
+  const rowN = (r, i) => { if (r.skip) return ""; const o = (P.rows || {})[i] || {}, rt = o.rt || { t: "" }, cd = r.cands[r.pick], dup = rt.t === "dup", a = o.amt || 0;
+    const how = dup ? `<span class="down">이미 들어 있습니다 — <button type="button" class="lk" data-ivmark="${esc(rt.rk)}">위 목록에서 보기</button> · <button type="button" class="lk" data-itrforce="${i}">그래도 따로 더하기</button></span>`
+      : r.amt > 0 ? `<span class="chip warn">내 값</span> <button type="button" class="lk" data-itrbase="${i}">↺ ${r.pb > 0 ? "회사 기본 단가로" : "금액 지우기"}</button>`
+      : r.pb > 0 ? `<span class="itwrec on">회사 기본 단가 (추천) <b>${won(r.pb)}원</b>/${esc(cd ? cd.it.unit || r.unit : r.unit)}</span>${r.cands.length > 1 ? ` <select data-itr="${i}|pick" aria-label="다른 품목">${r.cands.map((x, j) => `<option value="${j}"${j === r.pick ? " selected" : ""}>${esc(aliasOf(x.it.name))} · ${won(itwBaseP(x))}원</option>`).join("")}</select>` : cd ? ` <small class="note">${esc(aliasOf(cd.it.name))}</small>` : ""}`
+      : o.free ? (V.tgt ? '<span class="itwrec on">남은 금액을 받음</span>' : '<span class="note">금액 없음 — 금액을 적거나, 위 견적 금액을 정하면 남은 금액을 받습니다</span>') : "";
+    const inc = rt.t === "x" ? `<span class="itwinc">${INC_K.map(x => `<label><input type="checkbox" data-itrinc="${i}|${x}"${r.inc.includes(x) ? " checked" : ""}>${x}</label>`).join("")}</span>` : "";
+    return `<div class="ivr new${dup ? " dup" : ""}${o.zero ? " bad" : ""}">
+      <div class="ivn"><input class="ivnm" data-itr="${i}|nm" value="${esc(r.nm)}" placeholder="품목 이름 (예: 폐기물 추가)" aria-label="품목 이름"></div>
+      <div class="ivq"><input data-itr="${i}|q" inputmode="decimal" value="${r.q != null ? esc(String(r.q)) : ""}" placeholder="${o.qty && rt.t === "line" ? esc(String(o.qty)) : 1}" aria-label="수량"><select data-itr="${i}|unit" aria-label="단위">${[...new Set([r.unit, ...XUNITS])].map(u => `<option${u === r.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></div>
+      <div class="iva"><input data-itr="${i}|amt" inputmode="numeric" value="${r.amt > 0 ? won(r.amt) : ""}" placeholder="${dup ? "" : a > 0 ? won(a) : "금액"}" aria-label="금액">${!dup && a > 0 ? `<span class="ivqp">${o.uq && o.uq !== 1 ? `${esc(String(o.uq))} × ${won(o.price)} = ` : "→ "}<b>${won(a)}원</b></span>` : ""}</div>
+      <div class="ivb"><button type="button" class="itwx" data-itrdel="${i}" title="이 줄 빼기" aria-label="이 줄 빼기">×</button></div>
+      ${how || inc || o.mineD ? `<div class="ivs">${how}${how && inc ? " · " : ""}${inc}${o.zero ? ' <b class="down">금액이 0원입니다</b>' : ""}${o.mineD ? ` <span class="note">단가를 정수로 맞춰 ${won(Math.abs(o.mineD))}원 ${o.mineD > 0 ? "많게" : "적게"} 들어갑니다</span>` : ""}</div>` : ""}</div>` };
+  const sug = itwSugs(pr, S), live = list.filter(o => !(S.ed[o.rk] || {}).off).length, chg = itwChanged(S), pA = P.pAfter || 0, dT = P.dTotal || 0;
+  return `<div class="card ivcard"><div class="hd"><h2><select class="ivsel" data-ivsel aria-label="공정">${PROCS.map(p => `<option value="${esc(p)}"${p === pr ? " selected" : ""}>${esc(PROC_LABEL[p] || p)}</option>`).join("")}</select> 품목 고치기 · 더하기</h2><span class="spacer"></span><button type="button" class="btn sm" data-itwclose>닫기</button></div><div class="bd">
+    ${money}
+    <h3 class="ivh">들어 있는 것 <small>${list.length ? `${live}줄` : ""}</small></h3>
+    <div class="ivlist">${list.length ? list.map(rowL).join("") : '<p class="note ivempty">아직 들어 있는 품목이 없습니다.</p>'}</div>
+    <h3 class="ivh">빠진 품목 더하기</h3>
+    ${sug.length ? `<div class="ivsug">${sug.map(s => `<button type="button" class="btn sm" data-ivsug="${esc(s.k)}">＋ ${esc(s.nm)}${s.pb ? ` <small>${won(s.pb)}원</small>` : ""}</button>`).join("")}</div>` : ""}
+    <div class="ivlist">${S.rows.map(rowN).join("")}</div>
+    <div class="ivadd"><button type="button" class="btn sm" id="itwRow">＋ 품목 이름 적기</button><button type="button" class="lk" id="itwBulk">${S.bulk ? "▴ 접기" : "여러 개 한꺼번에 적기 ▾"}</button></div>
+    ${S.bulk ? `<div class="ivbulk"><textarea id="itwTxt" rows="4" placeholder="폐기물 추가&#10;욕실 수전 2개" aria-label="한 줄에 하나씩">${esc(S.txt)}</textarea><button type="button" class="btn sm" id="itwFind">줄로 넣기 →</button></div>` : ""}
+    <div class="ivfoot"><div class="ivsum">${esc(lab)} 지금 <b>${won(now.p)}</b> → 넣은 뒤 <b class="big">${won(pA)}원</b> <small>(총 합계 ${dT >= 0 ? "+" : "−"}${won(Math.abs(dT))}원)</small></div>
+      ${P.note && !P.err ? `<div class="ivmsg">${esc(P.note)}</div>` : ""}${P.err ? `<div class="down ivmsg">${esc(P.err)}</div>` : ITW_ARM === "free" ? '<div class="down ivmsg">금액이 없는 줄은 견적서에 ‘별도 협의’로 나갑니다 — 그대로 넣으려면 한 번 더 누르세요</div>' : ITW_ARM === "big" ? `<div class="down ivmsg">줄 금액이 원래의 ${Math.round((P.big || 1) * 100)}%가 됩니다 — 맞으면 한 번 더 누르세요</div>` : ""}
+      <div class="toolbar"><button type="button" class="btn" data-itwclose>닫기</button><button type="button" class="btn primary" id="itwAdd"${chg && !P.err ? "" : " disabled"}>견적서에 넣기</button></div></div>
+  </div></div>`;
 }
 function itwDraw() { let box = document.getElementById("itwBox");
-  if (!box) { document.body.insertAdjacentHTML("beforeend", '<div id="itwBox" role="dialog" aria-label="품목 적어 넣기"></div>'); box = document.getElementById("itwBox") }
-  const st0 = box.scrollTop, a = document.activeElement, fk = a && a.closest && a.closest("#itwBox") ? (a.id ? "#" + a.id : a.dataset.itg ? `[data-itg="${a.dataset.itg}"]` : a.dataset.itr ? `[data-itr="${a.dataset.itr}"]` : "") : ""; box.innerHTML = itwHtml(); box.scrollTop = st0;
-  if (fk) { const t = box.querySelector(fk); if (t) t.focus() } }
-function itwOpen() { if (!ITW || ITW.done) ITW = { txt: "", groups: [itwGrp()], done: null }; if (!ITW.groups.some(g => !g.skip)) ITW.groups.push(itwGrp()); ITW_ARM = false; itwDraw(); setTimeout(() => { const t = document.querySelector('#itwBox [data-itg$="|c"]') || document.querySelector('#itwBox [data-itg$="|p"]'); if (t) t.focus() }, 0) }
-function itwClose() { const b = document.getElementById("itwBox"); if (b) b.remove(); if (ITW && ITW.done) ITW = null }
+  if (!box) { document.body.insertAdjacentHTML("beforeend", '<div id="itwBox" role="dialog" aria-label="품목 고치기 · 더하기"></div>'); box = document.getElementById("itwBox") }
+  const st0 = box.scrollTop, a = document.activeElement, fk = a && a.closest && a.closest("#itwBox") ? (a.id ? "#" + a.id : a.dataset.ivf ? `[data-ivf="${a.dataset.ivf}"]` : a.dataset.ive ? `[data-ive="${a.dataset.ive}"]` : a.dataset.itr ? `[data-itr="${a.dataset.itr}"]` : "") : ""; box.innerHTML = itwHtml(); box.scrollTop = st0;
+  if (fk) { const t = box.querySelector(fk); if (t) t.focus() }
+  if (ITW && ITW.mark) { const m = box.querySelector(`[data-ivrk="${CSS.escape(ITW.mark)}"]`); if (m) m.scrollIntoView({ block: "center" }) } }
+function itwOpen(proc) { const p = PROCS.includes(proc) ? proc : ""; if (!ITW || ITW.done || ITW.proc !== p) ITW = itwNew(p); ITW_ARM = ""; itwDraw();
+  setTimeout(() => { const t = document.querySelector("#itwBox [data-ivf]") || document.querySelector("#itwBox [data-ivproc]"); if (t && !matchMedia("(pointer:coarse)").matches) t.focus() }, 0) }
+function itwClose() { const b = document.getElementById("itwBox"); if (b) b.remove(); ITW = null; ITW_ARM = "" }   // 닫으면 고치던 것은 버린다 (견적은 그대로)
 const itwNum = s => { const t = String(s ?? "").replace(/\s+/g, ""); return t === "" ? undefined : /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t) ? +t.replace(/,/g, "") : null };   // 수량: 숫자 · 쉼표 · 소수점만 (못 읽으면 null)
-const itwRk = s => { const [g, i] = String(s).split("|").map(Number); const G = ITW.groups[g]; return { G, r: G && G.rows[i] } };
+function itwSugRow(k) {                               // 빠진 품목 단추 → 새 줄
+  const S = ITW, r = itwRow(); r.sug = k;
+  if (k.startsWith("l:")) { const l = lineById(k.slice(2)); if (!l) return null; const alt = Math.min(lnState(l).alt || 0, l.items.length - 1), it = byName[l.items[alt]]; r.nm = lineLabel(l); r.cands = [{ t: "line", l, alt, it, sc: 0 }]; r.pick = 0; r.pb = +unitPrice(it, E) || 0; r.unit = it.unit || "식"; r.inc = incOf(it).k.slice(); return r }
+  const [, sk, ix] = k.split(":"), st = STEPS().find(s => s.key === sk), q = st && (QUICK_ADD[sk] || [])[+ix]; if (!q) return null; const f = qaParse(st, q).body.split("|");
+  r.nm = f[0]; r.unit = f[1] && XUNITS.includes(f[1]) ? f[1] : "식"; r.qaP = +f[2] || 0; itwRowFind(r, S.proc); if (!r.cands.length && r.qaP) r.pb = r.qaP; return r }
+function itwLogText(P) {                              // 넣은 뒤 보여 줄 글 (고친 것 · 세 칸)
+  const S = ITW, list = itwList(S.proc), nm = rk => (list.find(o => o.rk === rk) || {}).nm || "", out = [], seen = new Set();
+  for (const [k, rk] of P.log) { if (seen.has(rk + k)) continue; seen.add(rk + k); out.push(esc(k === "off" ? `뺐음: ${nm(rk)}` : k === "q" ? `수량 바꿈: ${nm(rk)} → ${S.ed[rk].q}` : k === "nm" ? `이름 바꿈: ${S.ed[rk].nm}` : `금액 바꿈: ${nm(rk)} → ${won(S.ed[rk].amt)}원`)) }
+  S.rows.forEach((r, i) => { const o = (P.rows || {})[i]; if (o && o.rt && o.rt.t === "dup") out.push(esc(`이미 들어 있어 넣지 않음: ${r.nm || r.src}`)) });
+  if (S.inp.length && P.V) out.push(esc(`${itwCost() ? `원가 ${won(P.V.c)}원 · 마진 ${P.V.m !== null ? mgPct(P.V.m) + "%" : "-"} · ` : ""}견적 금액 ${won(P.pAfter)}원`));
+  return out }
 document.addEventListener("click", ev0 => { const t = ev0.target; if (!t.closest) return;
-  if (t.closest("[data-itwopen]")) { itwOpen(); return }
-  if (!t.closest("#itwBox")) return;
+  { const o = t.closest("[data-itwopen]"); if (o) { itwOpen(o.dataset.itwopen || ""); return } }
+  if (!t.closest("#itwBox") || !ITW) return;
   if (t.closest("[data-goto]")) { setTimeout(itwClose, 0); return }
-  if (t.closest("[data-itwclose]") || t.id === "itwBox") { itwClose(); return }
-  const q = s => t.closest("[" + s + "]");
-  if (t.id === "itwFind") { ITW.txt = ($("#itwTxt") || {}).value || ""; const add = itwRows(ITW.txt); if (!add.length) { toast("품목을 한 줄에 하나씩 적어 주세요."); return } ITW.groups = ITW.groups.filter(g => !g.skip && (g.rows.some(itwLiveR) || g.c > 0 || g.p > 0)).concat(add); ITW.done = null; ITW_ARM = false; itwDraw(); return }
-  if (t.id === "itwGrp") { ITW.groups.push(itwGrp()); itwDraw(); return }
-  if (q("data-itgrow")) { const G = ITW.groups[+q("data-itgrow").dataset.itgrow]; G.rows.push(itwRow()); itwDraw(); const ins = document.querySelectorAll(`#itwBox [data-itr^="${ITW.groups.indexOf(G)}|"][data-itr$="|nm"]`); if (ins.length) ins[ins.length - 1].focus(); return }
-  if (q("data-itgdel")) { ITW.groups[+q("data-itgdel").dataset.itgdel].skip = true; if (!ITW.groups.some(g => !g.skip)) ITW.groups.push(itwGrp()); ITW_ARM = false; itwDraw(); return }
-  if (q("data-itrdel")) { const { G, r } = itwRk(q("data-itrdel").dataset.itrdel); r.skip = true; if (!G.rows.some(x => !x.skip)) G.rows.push(itwRow()); ITW_ARM = false; itwDraw(); return }
-  if (q("data-itrbase")) { const { r } = itwRk(q("data-itrbase").dataset.itrbase); r.amt = null; itwDraw(); return }
-  if (q("data-itgmdef")) { const G = ITW.groups[+q("data-itgmdef").dataset.itgmdef]; G.m = null; G.inp = G.inp.filter(f => f !== "m"); itwDraw(); return }
-  if (q("data-itrrep")) { const r = itwRk(q("data-itrrep").dataset.itrrep).r; r.replace = !r.replace; ITW_ARM = false; itwDraw(); return }
-  if (q("data-itrforce")) { itwRk(q("data-itrforce").dataset.itrforce).r.force = true; itwDraw(); return }
-  if (t.id === "itwMore") { ITW = { txt: "", groups: [itwGrp()], done: null }; itwDraw(); return }
-  if (t.id === "itwUndo" && ITW.done) { const d = ITW.done;
+  if (t.closest("[data-itwclose]") || (t.id === "itwBox" && (ITW.done || !itwChanged(ITW)))) { itwClose(); return }   // 고치던 것이 있으면 바깥을 눌러도 닫히지 않는다 (‘닫기’로만)
+  const q = s => t.closest("[" + s + "]"), S = ITW;
+  if (q("data-ivproc")) { ITW = itwNew(q("data-ivproc").dataset.ivproc); itwDraw(); return }
+  if (q("data-iveoff")) { const rk = q("data-iveoff").dataset.iveoff; S.ed[rk] = { off: true }; S.mark = ""; ITW_ARM = ""; itwDraw(); return }
+  if (q("data-iveon")) { delete S.ed[q("data-iveon").dataset.iveon]; ITW_ARM = ""; itwDraw(); return }
+  if (q("data-ivmark")) { S.mark = q("data-ivmark").dataset.ivmark; itwDraw(); return }
+  if (q("data-ivreset")) { S.c = S.m = S.p = null; S.inp = []; ITW_ARM = ""; itwDraw(); return }
+  if (q("data-ivsug")) { const r = itwSugRow(q("data-ivsug").dataset.ivsug); if (r) S.rows.push(r); ITW_ARM = ""; itwDraw(); return }
+  if (t.id === "itwRow") { S.rows.push(itwRow()); itwDraw(); const ins = document.querySelectorAll('#itwBox [data-itr$="|nm"]'); if (ins.length) ins[ins.length - 1].focus(); return }
+  if (t.id === "itwBulk") { S.txt = ($("#itwTxt") || {}).value ?? S.txt; S.bulk = !S.bulk; itwDraw(); return }
+  if (t.id === "itwFind") { S.txt = ($("#itwTxt") || {}).value || ""; let n = 0; for (const src of S.txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 40)) { const p = itwQty(src), r = itwRow(p.name); r.src = src; r.q = p.q; r.unit = p.u && XUNITS.includes(p.u) ? p.u : /^ea$/i.test(p.u) ? "개" : p.u === "명" ? "인" : p.u || "식"; itwRowFind(r, S.proc); if (p.u && XUNITS.includes(p.u)) r.unit = p.u; if (p.u === "명") r.unit = "인"; S.rows.push(r); n++ }
+    if (!n) { toast("품목을 한 줄에 하나씩 적어 주세요."); return } S.txt = ""; S.bulk = false; ITW_ARM = ""; itwDraw(); return }
+  if (q("data-itrdel")) { S.rows[+q("data-itrdel").dataset.itrdel].skip = true; ITW_ARM = ""; itwDraw(); return }
+  if (q("data-itrbase")) { S.rows[+q("data-itrbase").dataset.itrbase].amt = null; itwDraw(); return }
+  if (q("data-itrforce")) { S.rows[+q("data-itrforce").dataset.itrforce].force = true; itwDraw(); return }
+  if (t.id === "itwMore") { ITW = itwNew(S.proc); itwDraw(); return }
+  if (t.id === "itwUndo" && S.done) { const d = S.done;
     if (HIST_LAST && HIST_LAST.j === d.afterJ && HIST.length && HIST[HIST.length - 1].j === d.beforeJ) undo(false);
-    else { const st = E.step, img = E.planImg; E = normEst(JSON.parse(d.beforeJ)); if (img) E.planImg = img; E.step = st; refresh(true); save(); toast("품목 적어 넣기 전으로 되돌렸습니다.") }
-    ITW = { txt: ITW.txt, groups: ITW.groups, done: null }; itwDraw(); return }
-  if (t.id === "itwAdd") { const gs = ITW.groups.filter(g => !g.skip && g.rows.some(itwLiveR)); if (!gs.length) { toast("품목 이름과 금액(또는 원가 · 마진)을 적어 주세요."); return }
-    const np = gs.filter(g => !g.proc); if (np.length) { toast("공정을 골라 주세요 — 어느 공정에 넣을지 정해야 합니다."); itwDraw(); return }
-    const cl = itwClash(); if (Object.keys(cl).length) { toast("같은 공사 줄에 걸린 줄이 있습니다 — 하나를 지우거나 ‘따로 넣기’를 골라 주세요 (겹친 채로는 넣지 않습니다)."); itwDraw(); return }
-    const loss = gs.filter(g => { const Sp = itwSplit(g); return Sp.V.c > 0 && Sp.T > 0 && Sp.T <= Sp.V.c }); if (loss.length) { toast("고객 금액이 원가보다 적거나 같은 묶음이 있습니다 (손해) — 금액을 고쳐 주세요."); itwDraw(); return }
-    const zero = [], empty = []; for (const g of gs) { const Sp = itwSplit(g), hasT = Sp.V.p > 0; g.rows.forEach((r, i) => { const o = Sp.rows[i] || {}; if (itwLiveR(r) && !(o.amt > 0) && itwRoute(g, r, o).t === "x") (!hasT && o.how === "none" ? empty : zero).push(r.nm || r.src || "(이름 없음)") }) }
-    if (zero.length) { toast(`금액이 0원이거나 그보다 작은 줄이 있습니다 (${zero.slice(0, 3).join(" · ")}) — 고객 금액을 올리거나 품목 줄을 줄여 주세요.`); itwDraw(); return }   // (v106) 나눈 결과가 0원 이하인 줄은 한 번 더 눌러도 받지 않는다
-    if (empty.length && !ITW_ARM) { ITW_ARM = true; toast(`금액이 없는 줄 ${empty.length}개(${empty.slice(0, 3).join(" · ")})는 견적서에 ‘별도 협의’로 나갑니다 — 그대로 넣으려면 한 번 더 누르세요.`); itwDraw(); return }   // 금액을 넣지 않은 줄 = 단가가 빈 줄(별도 협의)
-    ITW_ARM = false; const t0 = R.total, beforeJ = snapE().j; const res = itwApply(ITW.groups); refresh(); save();
-    ITW.done = { res, n: res.filter(x => x.what !== "already").length, t0, t1: R.total, beforeJ, afterJ: snapE().j }; itwDraw();
-    toast(`${ITW.done.n}개를 넣었습니다 · 합계 ${won(t0)}원 → ${won(R.total)}원`); return } });
-document.addEventListener("change", ev0 => { const el = ev0.target; if (!el.closest || !el.closest("#itwBox") || !ITW) return; const d = el.dataset, back = m => { toast(m); itwDraw() }, s = String(el.value || "").trim();
-  if (d.itrpick !== undefined) { const { r } = itwRk(d.itrpick); r.pick = +el.value; const c = r.cands[r.pick]; r.pb = c ? itwBaseP(c) : 0; if (c) r.unit = c.it.unit || r.unit; itwDraw(); return }
-  if (d.itrinc !== undefined) { const [g, i, k] = String(d.itrinc).split("|"), r = ITW.groups[+g].rows[+i]; r.inc = INC_K.filter(x => x === k ? el.checked : r.inc.includes(x)); itwDraw(); return }
-  if (d.itg !== undefined) { const [gi, f] = String(d.itg).split("|"), g = ITW.groups[+gi]; if (!g) return; const mark = (f2, v) => { const pv = g[f2], pi = g.inp.slice(); g[f2] = v; g.inp = g.inp.filter(x => x !== f2); if (v !== null && v !== undefined && v !== "") g.inp.push(f2); const V = itwVals(g); if (V.m !== null && V.c > 0 && V.p > 0 && (V.m <= 0 || V.m > 0.9)) { g[f2] = pv; g.inp = pi; return V.m <= 0 ? "고객 금액이 원가보다 적거나 같습니다 (손해) — 받지 않았습니다." : "마진이 90%를 넘는 금액은 받지 않습니다." } return "" };   // (v106) 견적 합계 칸과 같은 규칙
-    if (f === "proc") { g.proc = el.value; for (const r of g.rows) if (!r.skip && String(r.nm || "").trim()) { const u = r.unit, q = r.q; itwRowFind(r, g.proc); if (q != null && u === "인" && !r.cands.length) r.unit = "인" } itwDraw(); return }
-    if (f === "m") { const p = mgParse(s); if (p.err) return back(`${p.err} ‘${s}’은(는) 받지 않았습니다.`); { const e = mark("m", p.empty ? null : p.v); if (e) return back(e) } ITW_ARM = false; itwDraw(); return }
-    const n = s === "" ? null : pfParse(s); if (s !== "" && n === null) return back(`${f === "c" ? "원가는" : "고객 금액은"} 숫자로 적어 주세요 (예: 2,000,000 · 200만 · 200만원). ‘${s}’은(는) 받지 않았습니다.`);
-    if (n !== null && !(n > 0)) return back("0보다 큰 금액을 적어 주세요.");
-    const V = itwVals(g); if (n !== null && V.calc !== f && Math.round((f === "c" ? V.c : V.p) || 0) === n && g.inp.includes(f)) { itwDraw(); return }   // 보이는 값과 같으면 그대로
-    { const e = mark(f, n); if (e) return back(e) } ITW_ARM = false; itwDraw(); return }
-  if (d.itr === undefined) return; const [gi, i, f] = String(d.itr).split("|"), g = ITW.groups[+gi], r = g && g.rows[+i]; if (!r) return;
+    else { const st = E.step, img = E.planImg; E = normEst(JSON.parse(d.beforeJ)); if (img) E.planImg = img; E.step = st; refresh(true); save(); toast("넣기 전으로 되돌렸습니다.") }
+    ITW = itwNew(S.proc); itwDraw(); return }
+  if (t.id === "itwAdd") {
+    if (!itwChanged(S)) { toast("바꾼 것이 없습니다 — 줄을 고치거나 품목을 더해 주세요."); return }
+    const P = itwPlan(false); if (P.err) { toast(P.err); itwDraw(); return }
+    const zero = S.rows.filter((r, i) => ((P.rows || {})[i] || {}).zero).map(r => r.nm || r.src || "(이름 없음)"); if (zero.length) { toast(`금액이 0원인 줄이 있습니다 (${zero.slice(0, 3).join(" · ")}) — 금액을 적거나 줄을 빼 주세요.`); itwDraw(); return }
+    if (P.free.length && !(P.V || {}).tgt && ITW_ARM !== "free") { ITW_ARM = "free"; toast(`금액이 없는 줄 ${P.free.length}개는 견적서에 ‘별도 협의’로 나갑니다 — 그대로 넣으려면 한 번 더 누르세요.`); itwDraw(); return }
+    if (P.big && ITW_ARM !== "big" && ITW_ARM !== "free") { ITW_ARM = "big"; toast(`이렇게 하면 ${PROC_LABEL[S.proc]}의 줄 금액이 원래의 ${Math.round(P.big * 100)}%가 됩니다 — 맞으면 한 번 더 누르세요.`); itwDraw(); return }
+    ITW_ARM = ""; const pr = S.proc, t0 = R.total, a0 = itwNow(pr).p, items = itwLogText(P), beforeJ = snapE().j, L = itwPlan(true); refresh(); save();
+    const a1 = itwNow(pr).p; if (Math.round(a1) !== Math.round(P.pAfter)) toast(`미리 본 금액(${won(P.pAfter)}원)과 넣은 금액(${won(a1)}원)이 다릅니다 — 확인해 주세요.`);
+    S.done = { res: L.res, items, t0, t1: R.total, a0, a1, beforeJ, afterJ: snapE().j }; itwDraw();
+    toast(`${PROC_LABEL[pr]} ${won(a0)}원 → ${won(a1)}원 · 총 합계 ${won(t0)}원 → ${won(R.total)}원`); return } });
+document.addEventListener("change", ev0 => { const el = ev0.target; if (!el.closest || !el.closest("#itwBox") || !ITW) return; const d = el.dataset, S = ITW, back = m => { toast(m); itwDraw() }, s = String(el.value || "").trim();
+  if (d.ivsel !== undefined) { if (el.value !== S.proc) { ITW = itwNew(el.value); if (itwChanged(S)) toast("공정을 바꿔 고치던 것은 넣지 않았습니다.") } itwDraw(); return }
+  if (d.itrinc !== undefined) { const [i, k] = String(d.itrinc).split("|"), r = S.rows[+i]; r.inc = INC_K.filter(x => x === k ? el.checked : r.inc.includes(x)); itwDraw(); return }
+  if (d.ivf !== undefined) { const f = d.ivf; let v;   // 세 칸
+    if (f === "m") { const p = mgParse(s); if (p.err) return back(`${p.err} ‘${s}’은(는) 받지 않았습니다.`); v = p.empty ? null : p.v }
+    else { const n = s === "" ? null : pfParse(s); if (s !== "" && n === null) return back(`${f === "c" ? "원가는" : "견적 금액은"} 숫자로 적어 주세요 (예: 2,000,000 · 200만 · 200만원). ‘${s}’은(는) 받지 않았습니다.`); if (n !== null && !(n > 0)) return back("0보다 큰 금액을 적어 주세요."); v = n }
+    { const sh = itwShown(S, itwPlan(false)), cur = sh[f]; if (v !== null && !sh.pin(f) && cur !== null && (f === "m" ? mgPct(v) === mgPct(cur) : Math.round(v) === Math.round(cur))) { itwDraw(); return } }   // 보이는 값과 같으면 그대로
+    const pv = { v: S[f], inp: S.inp.slice() }; S[f] = v; S.inp = S.inp.filter(x => x !== f); if (v !== null) S.inp.push(f);
+    const V = itwPlan(false).V || {}; if (V.c > 0 && V.p > 0 && V.m !== null && (V.m <= 0 || V.m > 0.9)) { S[f] = pv.v; S.inp = pv.inp; return back(V.m <= 0 ? "견적 금액이 원가보다 적거나 같습니다 (손해) — 받지 않았습니다." : "마진이 90%를 넘는 금액은 받지 않습니다.") }
+    ITW_ARM = ""; itwDraw(); return }
+  if (d.ive !== undefined) { const s0 = String(d.ive), j = s0.lastIndexOf("|"), rk = s0.slice(0, j), f = s0.slice(j + 1), o = itwList(S.proc).find(z => z.rk === rk); if (!o) return; const e = S.ed[rk] = S.ed[rk] || {};   // 들어 있는 줄
+    if (f === "q") { const n = itwNum(s); if (n === null || n === undefined || !(n > 0)) return back(`수량은 0보다 큰 숫자로 적어 주세요 (빼려면 ‘빼기’). ‘${s}’은(는) 받지 않았습니다.`); if (Math.abs(n - o.q) < 1e-9) delete e.q; else e.q = n }
+    else if (f === "nm") { if (!s) return back("이름을 적어 주세요."); if (s === o.nm) delete e.nm; else e.nm = s }
+    else if (f === "amt") { const n = pfParse(s); if (n === null || !(n > 0)) return back(`금액은 0보다 큰 숫자로 적어 주세요 (예: 500,000 · 50만). ‘${s}’은(는) 받지 않았습니다.`); if (Math.round(n) === Math.round(o.amt)) delete e.amt; else e.amt = n }
+    if (!Object.keys(e).length) delete S.ed[rk]; ITW_ARM = ""; itwDraw(); return }
+  if (d.itr === undefined) return; const [i, f] = String(d.itr).split("|"), r = S.rows[+i]; if (!r) return;   // 새 품목 줄
+  if (f === "pick") { r.pick = +el.value; const c = r.cands[r.pick]; r.pb = c ? itwBaseP(c) : 0; if (c) r.unit = c.it.unit || r.unit; itwDraw(); return }
   if (f === "unit") { r.unit = el.value; itwDraw(); return }
-  if (f === "nm") { const pq = itwQty(s); if (pq.q != null && pq.u && pq.name) { r.nm = pq.name; r.q = pq.q; r.unit = XUNITS.includes(pq.u) ? pq.u : pq.u === "명" ? "인" : /^ea$/i.test(pq.u) ? "개" : r.unit } else r.nm = s; itwRowFind(r, g.proc); if (pq.q != null && pq.u === "명") r.unit = "인"; if (!g.proc && r.cands.length) g.proc = r.cands[r.pick].it.proc; ITW_ARM = false; itwDraw(); return }
-  if (f === "q") { const n = itwNum(s); if (n === null || (n !== undefined && !(n > 0))) return back(`수량은 숫자로 적어 주세요 (예: 2 · 1.5). ‘${s}’은(는) 받지 않았습니다.`); r.q = n === undefined ? null : n; ITW_ARM = false; itwDraw(); return }
+  if (f === "nm") { const pq = itwQty(s); if (pq.q != null && pq.u && pq.name) { r.nm = pq.name; r.q = pq.q; r.unit = XUNITS.includes(pq.u) ? pq.u : pq.u === "명" ? "인" : /^ea$/i.test(pq.u) ? "개" : r.unit } else r.nm = s; delete r.sug; r.force = false; itwRowFind(r, S.proc); if (pq.q != null && pq.u === "명") r.unit = "인"; ITW_ARM = ""; itwDraw(); return }
+  if (f === "q") { const n = itwNum(s); if (n === null || (n !== undefined && !(n > 0))) return back(`수량은 숫자로 적어 주세요 (예: 2 · 1.5). ‘${s}’은(는) 받지 않았습니다.`); r.q = n === undefined ? null : n; ITW_ARM = ""; itwDraw(); return }
   if (f === "amt") { const n = s === "" ? null : pfParse(s); if (s !== "" && n === null) return back(`금액은 숫자로 적어 주세요 (예: 500,000 · 50만 · 50만원). ‘${s}’은(는) 받지 않았습니다.`); if (n !== null && !(n > 0)) return back("0보다 큰 금액을 적어 주세요.");
-    const o = (itwSplit(g).rows[+i] || {}); if (n !== null && !o.mine && Math.round(o.amt || 0) === n) { itwDraw(); return } r.amt = n; ITW_ARM = false; itwDraw(); return } });
-document.addEventListener("keydown", ev0 => { if (!document.getElementById("itwBox")) return; if (ev0.key === "Escape") { itwClose(); return } const el = ev0.target; if (ev0.key === "Enter" && el.dataset && (el.dataset.itg !== undefined || el.dataset.itr !== undefined)) el.blur() });
+    const o = (itwPlan(false).rows || {})[+i] || {}; if (n !== null && !(r.amt > 0) && Math.round(o.amt || 0) === n) { itwDraw(); return } r.amt = n; ITW_ARM = ""; itwDraw(); return } });
+document.addEventListener("focusin", ev0 => { const el = ev0.target; if (el.closest && el.closest("#itwBox") && el.dataset && (el.dataset.ivf !== undefined || (el.dataset.ive || "").endsWith("|amt"))) setTimeout(() => { try { el.select() } catch (e) { } }, 0) });
+document.addEventListener("keydown", ev0 => { if (!document.getElementById("itwBox")) return; if (ev0.key === "Escape") { itwClose(); return } const el = ev0.target; if (ev0.key === "Enter" && el.dataset && (el.dataset.ivf !== undefined || el.dataset.ive !== undefined || el.dataset.itr !== undefined)) el.blur() });
 document.head.insertAdjacentHTML("beforeend", `<style>
 #itwBox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);overflow:auto;padding:16px}
-.itwwrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;max-width:1200px;margin:auto;align-items:start;font-size:15px}
-.itwwrap .card{margin:0}.itwwrap h2{font-size:19px}.itwl1 textarea{width:100%;min-height:210px;font:inherit;font-size:16px;line-height:1.7;padding:8px 10px;border:1px solid var(--line);border-radius:8px;resize:vertical;box-sizing:border-box}
-.itwl1 .btn.primary{margin-top:10px;font-size:16px}
-.itwt{overflow-x:auto}.itwt table{width:100%;border-collapse:collapse;min-width:760px}.itwt th{font-size:13px;color:var(--muted);font-weight:600;text-align:left;padding:6px 6px;border-bottom:2px solid var(--line);white-space:nowrap}
-.itwt td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}.itwt .r{text-align:right;white-space:nowrap}.itwt td b{font-size:15px}
-.itwt tr.itwmiss>td{background:rgba(199,119,0,.07)}.itwt .chip{font-size:12px;padding:1px 7px}.itwt .chip.ok{background:rgba(46,107,87,.14);color:var(--accent)}.itwt .chip.sm{background:rgba(127,127,127,.15)}
-.itwq{display:inline-flex;gap:4px;align-items:center}.itwq input{width:58px;text-align:right;font-size:15px;padding:4px 6px}.itwq select{font-size:14px;padding:3px 2px;width:auto}.itwq i{font-style:normal;color:var(--muted)}
-.itwl{display:flex;gap:4px;align-items:center;justify-content:flex-end;margin-bottom:3px;font-size:12px;color:var(--muted)}.itwl input{width:100px;text-align:right;font-size:15px;padding:4px 6px}.itwl input.itwm{width:52px}
-.itwnm{width:100%;font-size:15px;padding:4px 6px;margin-bottom:4px}.itwt select{font-size:14px;max-width:100%}.itwpk{margin-top:4px;font-size:13px!important}
-.itwamt{color:#b35f00}.itwt td small{display:block}.itwinc{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:13px}.itwinc label{display:inline-flex;gap:3px;align-items:center;white-space:nowrap}
-.itwx{border:0;background:none;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:0 4px}.itwx:hover{color:#c0392b}
-.itwgo{margin-top:12px;align-items:center}.itwgo .btn.primary{font-size:16px}.itwdone{font-size:15px}.itwdone ul{margin:8px 0;padding-left:20px;line-height:1.9}
+.ivcard{max-width:920px;margin:auto;font-size:16px}.ivcard .hd h2{font-size:20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ivsel{font-size:19px;font-weight:700;padding:4px 6px;width:auto;max-width:100%}.ivb .btn{font-size:15px;padding:5px 12px}.ivb .btn.ghost{border:1px solid var(--line)}.ivfoot .btn:disabled{opacity:.45;cursor:default}
+.ivlead{font-size:17px;margin:0 0 10px}.ivpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ivpb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font:inherit;font-size:17px;cursor:pointer;text-align:left;color:inherit}
+.ivpb small{font-size:14px;color:var(--muted)}.ivpb.has{border-left:5px solid var(--accent)}.ivpb:hover{border-color:var(--accent)}
+.ivm{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;padding:10px 12px;border-radius:10px;background:rgba(46,107,87,.08)}
+.ivf{display:flex;flex-direction:column;gap:3px;font-size:16px;color:var(--ink)}.ivf small{font-size:16px;font-weight:700}.ivf small b{font-size:12px;color:#fff;background:#8a8f98;border-radius:99px;padding:1px 7px;font-weight:600;vertical-align:middle}.ivf.pin small b{background:var(--accent)}
+.ivf input{width:150px;font-size:18px;text-align:right;padding:6px 8px;box-sizing:border-box}.ivf.m input{width:82px}.ivf.p input{width:170px;font-weight:700}.ivf.calc input{background:#fff;color:#111}
+.ivarr{font-size:24px;color:var(--muted);padding-bottom:8px}.ivnow{margin:6px 2px 0;font-size:16px;color:var(--muted)}.ivhint{margin:6px 2px 0;font-size:16px}.ivqp{font-size:15px}.iva small.ivqp{color:var(--muted)}
+.ivh{font-size:17px;margin:16px 0 6px}.ivh small{font-weight:400;color:var(--muted);font-size:14px}.ivempty{padding:6px 2px}
+.ivlist{display:flex;flex-direction:column}.ivr{display:grid;grid-template-columns:minmax(0,1fr) 120px 210px 92px;gap:6px 10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}
+.ivr.off{opacity:.55}.ivr.off b{text-decoration:line-through}.ivr.ch{background:rgba(199,119,0,.07)}.ivr.mark{outline:3px solid var(--accent);outline-offset:-3px;border-radius:6px}.ivr.dup{background:rgba(199,119,0,.10)}.ivr.bad{background:rgba(192,57,43,.08)}
+.ivn{min-width:0;overflow-wrap:anywhere}.ivnm{width:100%;font-size:16px;padding:5px 7px;box-sizing:border-box}.ivtag{font-size:12px;color:var(--muted)}
+.ivq{display:flex;gap:4px;align-items:center}.ivq input{width:62px;font-size:16px;text-align:right;padding:5px 6px}.ivq select{font-size:14px;padding:4px 2px;max-width:56px}.ivq i{font-style:normal;color:var(--muted)}
+.iva{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}.iva input{width:130px;font-size:16px;text-align:right;padding:5px 6px}.iva b{font-size:16px}.ivb{text-align:right}
+.ivs{grid-column:1/-1;font-size:14px;line-height:1.7;padding-left:2px}.ivs select{font-size:13px;max-width:260px}
+.ivsug{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.ivsug .btn{font-size:15px}.ivsug small{color:var(--muted)}
+.ivadd{display:flex;gap:14px;align-items:center;margin:8px 0}.ivbulk{display:flex;gap:8px;align-items:flex-start}.ivbulk textarea{flex:1;font:inherit;font-size:16px;line-height:1.6;padding:6px 8px;border:1px solid var(--line);border-radius:8px;box-sizing:border-box;min-width:0}
+.ivfoot{position:sticky;bottom:-16px;margin-top:14px;padding:10px 4px 12px;background:var(--panel);border-top:2px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.ivsum{font-size:16px;flex:1 1 280px}.ivsum b.big{font-size:19px;color:var(--accent)}.ivmsg{flex-basis:100%;font-size:14px}.ivfoot .toolbar{margin:0;gap:8px}.ivfoot .btn.primary{font-size:17px;padding:8px 18px}
+.itwinc{display:inline-flex;flex-wrap:wrap;gap:2px 8px;font-size:13px}.itwinc label{display:inline-flex;gap:3px;align-items:center;white-space:nowrap}
+.itwx{border:0;background:none;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:0 6px}.itwx:hover{color:#c0392b}
+.itwdone{font-size:16px}.itwdone ul{margin:8px 0;padding-left:20px;line-height:1.9}
+.itwrec{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.itwrec.on b{color:var(--accent)}
 .incc{display:inline-block;font-size:12px;line-height:1.35;padding:2px 8px;border-radius:10px;background:rgba(127,127,127,.13);color:var(--ink)}.incc.lab{background:rgba(46,107,87,.14);color:var(--accent)}
 .incc.g{opacity:.72;font-style:italic}.incc small{display:block;font-style:normal;color:var(--muted);font-size:11px}.nm .incc{margin-left:6px;vertical-align:middle}
-.itwwrap{grid-template-columns:230px minmax(0,1fr);max-width:1280px}.itwt table{min-width:980px}.itwt tr.itwr>td{border-bottom:0;padding-bottom:2px}.itwt tr.itws>td{padding-top:0;font-size:13px;line-height:1.7}
-.itwf{display:flex;flex-direction:column;gap:1px;font-size:12px;color:var(--muted)}.itwf small{font-size:11.5px;white-space:nowrap}.itwf small b{font-size:11px;color:#fff;background:#8a8f98;border-radius:99px;padding:0 6px;font-weight:600}
-.itwf input{width:118px;font-size:16px;text-align:right;padding:5px 7px}.itwf.itwm input{width:64px}.itwf.calc input{background:rgba(127,127,127,.16);border-style:dashed;color:var(--ink);font-weight:700}
-.itwt select{font-size:15px;padding:4px 4px}.itwt select.need{border:2px solid #c77700}.itwt .itwnm{min-width:170px;font-size:16px}.itwq input{width:52px}
-.itwg{border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;padding:10px 12px;margin:0 0 14px;background:var(--panel)}
-.itwgh{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;padding-bottom:8px;border-bottom:1px dashed var(--line);margin-bottom:6px}.itwgh select{font-size:16px;padding:5px 6px;min-width:150px}.itwgh .itwx{margin-left:auto;align-self:flex-start}
-.itwarr{font-size:22px;color:var(--muted);padding-bottom:6px}.itwf.itwp input{width:140px;font-size:17px;font-weight:700}.itwgs{flex-basis:100%;font-size:13.5px;line-height:1.7}.itwgf{display:flex;gap:12px;align-items:center;margin-top:6px;font-size:14px}
-.itwg .itwt table{min-width:760px}.itwg .itwf input{width:130px}
-.itwhow{margin:0 0 10px;padding:8px 12px;border-radius:8px;background:rgba(46,107,87,.08);font-size:15px}.itwrec{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.itwrec.on b{color:var(--accent)}.itwrec select{font-size:13px!important;max-width:260px}
-@media (max-width:760px){.itwwrap{grid-template-columns:minmax(0,1fr)}#itwBox{padding:6px}.itwl1 textarea{min-height:120px}}
+@media (max-width:640px){#itwBox{padding:6px}.ivr{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}.ivn{grid-column:1}.ivq{grid-column:1}.iva{grid-column:2}.ivb{grid-column:2;grid-row:1;text-align:right}
+  .ivf input{width:120px}.ivf.p input{width:140px}.ivf.m input{width:70px}.ivfoot{bottom:-6px}.ivcard .hd h2{font-size:18px}}
 @media print{#itwBox{display:none!important}}
 </style>`);
 function renderChecklist() {
@@ -4562,9 +4638,9 @@ function renderSummary1() {
   const tgt = D.settings.targetMargin ?? 0.2, m = R.margin, mgc = mgCan(), mgs = mgc && !mgHidden();   // (v88) mgs = 공정마다 원가를 같이 보여 준다
   document.body.classList.toggle("mgon", mgs);        // (v90) 원가 칸이 들어가면 합계 칸을 조금 넓힌다
   $("#summary").innerHTML = `<div class="hd"><h2>견적 합계</h2><span class="spacer"></span>${mgc || (E.extras || []).some(x => +x.cost > 0) ? `<button type="button" class="btn ghost sm" data-mghide title="고객과 화면을 같이 볼 때 원가 · 차액을 감춥니다 (이 기기에 기억)">${mgs ? "원가 가리기" : "원가 보기"}</button>` : ""}<span class="chip">${esc(E.info.kind)} v${E.info.ver}</span></div><div class="bd">
-   <div class="itwbar"><button type="button" class="btn sm" data-itwopen title="품목 이름을 적으면 단가표에서 찾아 공정 · 금액을 넣습니다">＋ 품목 적어 넣기</button></div>
+   <div class="itwbar"><button type="button" class="btn sm" data-itwopen title="공정을 고르면 들어 있는 줄을 보고 고치거나 빠진 품목을 더합니다 · 공정 이름을 눌러도 열립니다">＋ 품목 적어 넣기</button></div>
    <div class="srow sub mgh"><span><button type="button" class="plk" data-procview="*" title="공정마다 무엇이 들어 있는지 한 화면에 봅니다">공정별로 보기 ›</button></span>${mgs ? '<span class="mgi">원가</span><span class="mgp">마진</span>' : ""}<span class="pa">견적 금액</span></div>
-   ${PROCS.filter(p => R.byProc[p]).map(p => `<div class="srow sub${mgs ? " mg" : ""}${(E.mgSet || {})[p] ? " mgadjr" : ""}"><span><button type="button" class="plk" data-procview="${p}" title="이 공정에 들어 있는 줄 보기">${mgs ? PROC_LABEL[p].replace("·", "·<wbr>") : PROC_LABEL[p]}</button>${mgs ? "" : mgAdjTag(p)}</span>${mgs ? mgRow(p) + mgPRow(p) : ""}<span class="pa">${mgs ? mgAmtIn(p) + mgAmtWas(p) : won(R.byProc[p].amt)}</span></div>`).join("")}
+   ${PROCS.filter(p => R.byProc[p]).map(p => `<div class="srow sub${mgs ? " mg" : ""}${(E.mgSet || {})[p] ? " mgadjr" : ""}"><span><button type="button" class="plk" data-itwopen="${p}" title="이 공정에 들어 있는 줄을 보고 고치거나 품목을 더합니다">${mgs ? PROC_LABEL[p].replace("·", "·<wbr>") : PROC_LABEL[p]}</button>${mgs ? "" : mgAdjTag(p)}</span>${mgs ? mgRow(p) + mgPRow(p) : ""}<span class="pa">${mgs ? mgAmtIn(p) + mgAmtWas(p) : won(R.byProc[p].amt)}</span></div>`).join("")}
    <div class="srow${mgs ? " mg mgsum" : ""}" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><span${mgs ? ' title="견적서의 ‘공사원가’ (기업이윤을 더하기 전의 공정 금액 합계)"' : ""}>${mgs ? "공정 합계" : "공사원가"}</span>${mgs ? `<span class="mgi sum" title="공정별 원가의 합계">${won(Math.round(R.cost))}</span><span class="mgp sum" title="공정 합계의 마진 (기업이윤 · 절사 전)">${R.sum > 0 ? mgPct((R.sum - R.cost) / R.sum) + "%" : ""}</span>` : ""}<b class="pa">${won(R.sum)}</b></div>
    <div class="srow"><span>기업이윤 <span class="cost">${+E.biz || 0}%</span></span><span>${won(R.biz)}</span></div>
    <div class="srow sub"><span>절사</span><span>${won(R.cut)}</span></div>
