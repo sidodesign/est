@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-11-30.113"
+const APP_VER = "2026-11-30.114"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -75,7 +75,10 @@ if (MODE === "admin" && !STAFF_DATA) {
 let byName = {};
 /* (v67) 기본으로 켜지는 공사를 바꾼 판 번호. 이 번호가 없는(전에 쓰던) 견적은 그때의 기본대로 계산한다(lnState 의 defOn) — 금액이 달라지지 않게.
    2 = 전체 리모델링에 문·문틀 필름 묶음(DEF_ON2)을 처음부터 켬 — 사용자(2026-11-19, “필름 작업은 무엇을 더할까요?”에): “기본 견적에 켜 두기” */
-const DFV = 2, DEF_ON2 = ["filmDoor", "filmSub", "filmLabor", "filmMeal"];
+const DFV = 3, DEF_ON2 = ["filmDoor", "filmSub", "filmLabor", "filmMeal"];   // (v114) dfv 3 = 딸린 줄이 큰 줄 수량을 처음부터 따라가는 견적 (flwAct)
+const FLW_DOOR = { filmDoor: { big: ["doorSet"], f: "Math.ceil((rooms+1)*3.5/1.22)", calc: N => Math.ceil(N.doorSet * 3.5 / 1.22 - 1e-9) }, filmBath: { big: ["bathDoorSet"], f: "Math.ceil(baths*3.5/1.22)", calc: N => Math.ceil(N.bathDoorSet * 3.5 / 1.22 - 1e-9) }, demoDoor: { big: ["doorSet", "bathDoorSet"], f: "rooms+baths", sum: true } };   // (v114) 같은 문을 세는 딸린 줄 (flwCalc)
+let FLW_LAST = null;   // (v114) 마지막 본 계산의 딸린 줄 표 (flwCalc) — 화면 알림용
+const COUNT_U = ["개", "EA", "식", "칸", "틀", "세트", "조", "짝", "대"];   // (v114) 세는 단위 — 이 단위의 줄은 숫자로 고정된 포함 내역도 줄 수량 비율을 따른다
 function indexCatalog() { dataFix(); dataFix2(); byName = {}; for (const i of D.catalog) byName[i.name] = i }
 function dataFix() {
   for (const n of ["냉장고장", "키큰장"]) { const it = (D.catalog || []).find(i => i.name === n); if (it && it.unit === "식") it.unit = "개" }   // ‘1식’이 아니라 개수로 센다
@@ -242,7 +245,7 @@ function normEst(x) { for (const k of ["sel", "num", "ovr", "pk", "ln", "lq", "d
   { const f0 = ((D.stepLines || {}).s8 || []).find(l => l.id === "floor"), fq = x.ln.floor, alt = (fq && +fq.alt) || 0, u = f0 && (D.catalog.find(i => i.name === f0.items[alt]) || {}).unit;   // 장판·강마루가 평 단위로 바뀐 뒤: 전에 ㎡로 직접 넣어 둔 수량은 평으로 고친다
     // 조건: 지금 고른 종류가 평 단위 · 평형보다 훨씬 큰 값 · ㎡ 시절 데이터로 쓰던 견적(장판은 2026-11-17-1525, 강마루는 그다음 판부터 평) — 평으로 바뀐 뒤에 직접 넣은 큰 평수는 건드리지 않는다
     if (u === "평" && fq && +fq.q > 0 && String(x.dataVer || "") < (alt < 6 ? "2026-11-17-1525" : "2026-11-17-1526") && +fq.q > (+x.py || 33) * 1.3) fq.q = Math.round(+fq.q / 3.3058 * 10) / 10 }
-  if (!(+x.dfv >= 2) && !(Object.keys(x.ln).length || x.info.client || x.info.site || x.savedAt || x.extras.length)) x.dfv = DFV;   // (v67) 손댄 적 없는 빈 견적은 새 기본(필름 켜짐)을 따른다. 전에 쓰던 견적은 번호가 없는 채로 두어 옛 기본 그대로 계산한다(lnState) — 견적 내용을 고쳐 쓰지 않는다
+  if (!(+x.dfv >= DFV) && !(Object.keys(x.ln).length || x.info.client || x.info.site || x.savedAt || x.extras.length)) x.dfv = DFV;   // (v67) 손댄 적 없는 빈 견적은 새 기본(필름 켜짐)을 따른다. 전에 쓰던 견적은 번호가 없는 채로 두어 옛 기본 그대로 계산한다(lnState) — 견적 내용을 고쳐 쓰지 않는다
   for (const id of ["wallTile", "floorTile"]) { const b = x.ln[id]; if (b && b.q !== undefined && b.q !== "" && !x.ln[id + "2"]) { x.ln[id + "2"] = { ...b, q: 0 }; x.ln[id + "3"] = { ...b, q: 0 } } }   // (v78) 욕실 타일이 욕실마다 한 줄로 나뉘기 전에 박스 수를 직접 넣어 둔 견적: 그 수는 첫 줄(욕실1)에 그대로 두고 다른 욕실 줄은 0으로 (합계가 달라지지 않게)
   { const b = x.ln.balTile; if (b && b.q !== undefined && b.q !== "" && !x.ln.balTile2) x.ln.balTile2 = { on: !!b.on, q: 0 } }   // (v65) 발코니 바닥 타일이 앞·뒤 두 줄로 나뉘기 전에 박스 수를 직접 넣어 둔 견적: 그 수는 앞 줄에 그대로 두고 뒷 줄은 0으로 (합계가 달라지지 않게). 새 판에서는 앞 줄을 고칠 때 뒷 줄 상태가 먼저 굳어 이 줄에 걸리지 않는다
   for (const e of x.extras) if (!e.item && e.proc === "가설" && /철거/.test(e.name || "")) e.proc = "철거";   // 2026-11-17 전에는 1단계에서 추가한 철거 항목이 가설공사로 들어갔다
@@ -390,6 +393,7 @@ function setLn(l, patch) {
     const v = +patch.q || 0; let a; try { a = (lineVars(R.S)[l.pyf] || {}).pyAuto } catch (e) { } E.pyOv = E.pyOv || {}; if (v > 0 && v !== a) E.pyOv[l.pyf] = v; else delete E.pyOv[l.pyf];
     patch = { ...patch }; delete patch.q; if (E.ln[l.id] && E.ln[l.id].q !== undefined) { E.ln[l.id] = { ...E.ln[l.id] }; delete E.ln[l.id].q } }
   if (!Object.keys(patch).every(k => ["p", "pk", "pa", "pl", "pq"].includes(k))) for (const m of Object.values(D.stepLines || {}).flat()) if (m.same === l.id && !E.ln[m.id]) E.ln[m.id] = { ...lnState(m) };   // (v110) 단가만 바꿀 때는 따라가던 줄을 굳히지 않는다   // (v65) 원래 줄을 고치기 전에, 그 줄을 따라가던 나눈 줄의 지금 상태를 굳혀 둔다 (앞 발코니만 끄면 뒷 발코니는 그대로)
+  if (("q" in patch || patch.on === true) && !(+E.dfv >= 3) && !(E.flw && E.flw[l.id]) && FLW_BIGS().has(l.id)) E.flw = { ...(E.flw || {}), [l.id]: 1 };   // (v114) 옛 견적: 큰 줄의 수량을 고치거나 다시 켠 때부터 딸린 줄이 따라간다
   E.ln[l.id] = { ...lnState(l), ...patch } }
 function areaVars(S) {
   const live = S.list.filter(s => ["거실", "주방", "방"].includes(s.type)), baths = S.list.filter(s => s.type === "욕실");
@@ -643,22 +647,46 @@ function lightQty(l, S) {                             // 도면에 놓은 조명
 }
 const stepOfLine = l => Object.keys(D.stepLines).find(sk => D.stepLines[sk].includes(l));
 function lineVars(S) {                               // { 공정 key: 변수 묶음 }
-  const V = {}, q = {}, on = {}, qa = {}, ona = {};   // q·on = 합계에 들어가는 줄만 · qa·ona = 비교견적(별도) 줄까지
+  const V = {}, q = {}, on = {}, qa = {}, ona = {}, au = {}, man = {};   // q·on = 합계에 들어가는 줄만 · qa·ona = 비교견적(별도) 줄까지 · au = 자동 수량 · man = 실장이 수량을 넣은 줄
   for (const [sk, rows] of Object.entries(D.stepLines)) {
     V[sk] = stepBase(S, sk); const ALT = id => { const x = lnFind(id); return x ? (lnState(x).alt || 0) : 0 }; V[sk].ALT = ALT; V[sk].PR = n => { const i = byName[n]; return i ? (+unitPrice(i, E) || 0) : 0 }; const base = { ...V[sk], ON: () => 0, L: () => 0, ALT };   // 1차: 각 줄 수량 (다른 줄을 참조하는 식을 위해)
     for (const l of rows) {
       const st = lnState(l), live = st.on && !st.opt; on[l.id] = live ? 1 : 0;   // 옵션으로 돌린 줄은 다른 줄(작업비 등)의 계산에 넣지 않는다
-      let a = 0; try { a = r1(+ev(l.qty, base)) } catch (e) {}
+      let a = 0; try { a = r1(+ev(l.qty, base)) } catch (e) {} au[l.id] = a; man[l.id] = st.q !== undefined && st.q !== "";
       { const val = st.q !== undefined && st.q !== "" ? +st.q : a; q[l.id] = live ? val : 0; qa[l.id] = st.on ? val : 0; ona[l.id] = st.on ? 1 : 0 }
     }
   }
   { const xf = (E.extras || []).filter(x => x.film && !x.opt).reduce((a, x) => a + (+x.qty || 0), 0); if (xf) q.filmMold = (q.filmMold || 0) + xf; const xa = (E.extras || []).filter(x => x.film).reduce((a, x) => a + (+x.qty || 0), 0); if (xa) qa.filmMold = (qa.filmMold || 0) + xa }   // ‘필름 넣을 곳’으로 더한 필름 길이도 필름 작업비 인원 계산에 넣는다
+  { const F = flwCalc(V, au, q, on, man); for (const [id, f] of Object.entries(F)) { if (!f.act || man[id]) continue; if (q[id]) q[id] = f.v; if (qa[id]) qa[id] = f.v }   // (v114) 큰 줄 수량을 따라가는 딸린 줄 — 다른 줄(필름 작업비 등)의 L() 도 따라간 수량을 본다
+    for (const sk in V) V[sk]._flw = F }
   for (const sk in V) { V[sk].ON = id => on[id] || 0; V[sk].L = id => q[id] || 0; V[sk]._o = { ON: id => ona[id] || 0, L: id => qa[id] || 0 } }
   return V;
 }
+/* (v114) 큰 줄 수량을 따라가는 딸린 줄 — 사용자: “네, 고치기 하는데 실장들이 수량도 변경할 수 있게는 만들어 줘야해”.
+   ① 같은 문을 세는 줄: 문·문틀 필름 = 방문 줄 틀 수 × 3.5m ÷ 1.22 · 욕실문·문틀 필름 = 욕실문 줄 틀 수로 같은 식 · 문 철거 = 교체하는 문 수 (켜진 방문 줄 틀 수 + 켜진 욕실문 줄 틀 수 — 큰 줄을 고친 뒤부터 · 고치기 전에는 수량식 rooms+baths 그대로).
+   ② 목공 작업 줄(가벽 · 아트월 · 우물천장 …)의 자재 · 부자재 식 수 = 치수로 계산한 식 수 × (작업 줄 지금 수량 ÷ 작업 줄 자동 수량) → 올림. 인원만 넣는 줄(sel)은 해당 없음.
+   따라가기는 ‘자동 수량’만 바꾼다 — 실장이 딸린 줄에 직접 넣은 수량은 그대로(알림 · ↺). 큰 줄이 꺼졌거나 비교견적(별도)이면 따라가지 않는다(지금처럼 방 수 · 치수로).
+   금액이 바뀌므로: 새 견적(dfv ≥ 3)은 처음부터 · 옛 견적은 새 판에서 그 큰 줄의 수량을 고치거나 다시 켠 때부터(E.flw[큰 줄] = 1 · setLn) · 또는 ‘↺ 이 수량에 맞추기’를 누른 때부터. 열기만 해서는 1원도 달라지지 않는다. */
+function flwAct(big) { return +E.dfv >= 3 || !!(E.flw && E.flw[big]) }
+function flwRules() { const out = {}, all = Object.values(D.stepLines || {}).flat(), by = new Map(all.map(x => [x.id, x])), nq = s => String(s).replace(/\s+/g, "");   // (목공 줄은 시작할 때 woodFix 가 만든다 — 그래서 미리 만들어 두지 않고 그때그때 찾는다)
+  for (const [id, r] of Object.entries(FLW_DOOR)) { const l = by.get(id); if (l && nq(l.qty) === nq(r.f) && r.big.every(b => by.has(b))) out[id] = { ...r, kind: "door" } }   // 데이터가 바뀌어 식이 다르면 따라가지 않는다
+  for (const l of all) { if (!l.follow || !l.set || out[l.id]) continue; const b = by.get(l.follow); if (!b || b.sel || b.set) continue; out[l.id] = { big: [b.id], kind: "wood" } }
+  return out }
+const FLW_BIGS = () => new Set(Object.values(flwRules()).flatMap(r => r.big));
+function flwCalc(V, au, q, on, man) {                   // { 딸린 줄 id: { v 따라간 자동 수량, v0 원래 자동 수량, big, act 지금 따라가는가 } } — act 가 거짓이어도 v 는 계산해 둔다(옛 견적 ‘맞추기’ 알림)
+  const F = {}, R0 = flwRules(); if (!D.stepLines) return F; const all = Object.values(D.stepLines).flat(), skOf = {}; for (const [sk, a] of Object.entries(D.stepLines)) for (const l of a) skOf[l.id] = sk;
+  for (const [id, r] of Object.entries(R0)) { const l = all.find(x => x.id === id); if (!l) continue; const sk = skOf[id], live = r.big.filter(b => on[b]); if (!live.length) continue;
+    const env = { ...V[sk], ON: x => on[x] || 0, L: x => r.big.includes(x) ? (au[x] || 0) : (q[x] || 0) }; let v0 = 0; try { v0 = r1(+ev(l.qty, env)) } catch (e) { continue }
+    const Na = {}, Nc = {}; for (const b of r.big) { Na[b] = on[b] ? q[b] : au[b]; Nc[b] = on[b] && flwAct(b) ? q[b] : au[b] }
+    const calc = N => { if (r.big.every(b => N[b] === au[b])) return v0;   // 큰 줄이 자동 수량이면 그대로
+      if (r.kind === "wood") { const b = r.big[0], A = au[b]; return A > 0 ? Math.ceil(v0 * N[b] / A - 1e-9) : v0 }
+      return r.sum ? r.big.reduce((a, b) => a + (on[b] ? N[b] : 0), 0) : r.calc(N) };   // sum = 교체하는 문 수 (켜진 방문 · 욕실문 줄의 지금 수량 합)
+    const vAll = calc(Na), v = calc(Nc); if (vAll === v0 && v === v0) continue; const vBy = {}; for (const b of live) vBy[b] = calc({ ...Nc, [b]: Na[b] });   // vBy = 그 큰 줄에도 맞췄을 때의 수 (옛 견적 ‘맞추기’ 알림)
+    F[id] = { v, vAll, vBy, v0, big: live, act: v !== v0, au0: Object.fromEntries(r.big.map(b => [b, au[b] || 0])) } }
+  return F }
 function lnLoc(l, S) { return l.locDoc && l.locIds && S ? ((S.list.find(s => s.id === l.locIds[0]) || {}).name || l.loc || "") : (l.loc || "") }   // 견적서 ‘위치’ 칸: 욕실마다 나눈 타일 줄은 그 욕실 이름
 function computeLines(S, lines, errors) {
-  const V = lineVars(S);
+  const V = lineVars(S); FLW_LAST = (Object.values(V)[0] || {})._flw || {};
   for (const [sk, rows] of Object.entries(D.stepLines)) for (const l of rows) {
     const st = lnState(l); if (!st.on) continue; if (l.sel && !st.opt) continue;   // 인원만 더하는 작업: 금액은 ‘목수 작업비’ 한 줄에 합쳐진다
     const v = st.opt && V[sk]._o ? { ...V[sk], ...V[sk]._o } : V[sk];
@@ -667,6 +695,7 @@ function computeLines(S, lines, errors) {
     let auto; try { auto = r1(+ev(l.qty, v)) } catch (e) { errors.push(`수량식 오류 (${name})`); continue }
     const wq = wallMarkQty(l, it, S); if (wq !== null) auto = wq;
     const mq = measQty(l) || lightQty(l, S); if (mq) auto = mq[0];
+    let auto0 = auto; const fwL = (V[sk]._flw || {})[l.id], fwOn = !!(fwL && fwL.act && wq === null && !mq); if (fwOn) { auto0 = fwL.v0; auto = fwL.v }   // (v114) 큰 줄을 따라간 자동 수량 (포함 내역의 비율은 원래 자동 수량 기준)
     const qty = st.q !== undefined && st.q !== "" ? +st.q : auto;
     if (l.hideZero && !(qty > 0)) continue;   // 다른 줄에 포함돼 0이 되는 줄은 견적에 올리지 않는다 (예: 강마루를 고르면 바닥 작업비)
     const bom = l.bom;
@@ -693,10 +722,11 @@ function computeLines(S, lines, errors) {
     if (l.lump) line.lump = true;   // 고객 견적서에는 자당 단가 대신 1식 금액으로 보인다
     if (l.cq) { try { const c = r1(+ev(l.cq, v)); if (c > 0 && c < qty) line.cq = c } catch (e) { } }   // cq = 실제 쓰는 양 (판매 수량보다 작을 때만 — 장판을 아파트 평수 그대로 받는 경우)
     if (mq) { line.note = [line.note, mq[1]].filter(Boolean).join(" · "); line.measured = true }
-    if (bom && bom.mode === "detail") { const sc = !!bom.scale && auto > 0, vd = Object.create(v); vd.SELF = sc ? auto : qty; vd.AUTO = auto; const K = sc ? qty / auto : 1; if (bom.scale) line.useCost = true;   // scale: ‘자동 수량일 때 쓰는 양’을 계산한 뒤 실장이 고친 수량의 비율만큼 늘리거나 줄인다. 품목마다 따로 올림하므로 각기 다르게 변한다
-      { const pL = v.L, own = vd.SELF; vd.L = id => id === l.id ? own : pL(id) }   // (v113) 포함 내역의 L('이 줄') = 이 줄의 지금 수량 (실측 · 가구 치수로 정한 수량 포함 — 전에는 수량식 값이라 따라오지 않았다)
+    if (bom && bom.mode === "detail") { const sc = !!bom.scale && auto0 > 0, vd = Object.create(v); vd.SELF = sc ? auto0 : qty; vd.AUTO = auto0; const K = sc ? qty / auto0 : 1; if (bom.scale) line.useCost = true;   // scale: ‘자동 수량일 때 쓰는 양’을 계산한 뒤 실장이 고친 수량의 비율만큼 늘리거나 줄인다. 품목마다 따로 올림하므로 각기 다르게 변한다   // (v114) 큰 줄을 따라간 줄은 원래 자동 수량(치수로 계산한 식 수) 기준으로 비율을 잡는다
+      { const pL = v.L, own = vd.SELF, ba = fwOn ? fwL.au0 : {}; vd.L = id => id === l.id ? own : id in ba ? ba[id] : pL(id) }   // (v113) 포함 내역의 L('이 줄') = 이 줄의 지금 수량 (실측 · 가구 치수로 정한 수량 포함 — 전에는 수량식 값이라 따라오지 않았다)
+      const cntU = COUNT_U.includes(String(line.unit || "")) && auto0 > 0 && qty !== auto0;   // (v114) 세는 단위(개 · EA · 식 · 칸 · 틀 · 세트) 줄은 숫자로 고정된 구성품도 줄 수량 비율을 따른다 (냉장고장 2개 → 몸통·문짝 2) — 길이 · 넓이 단위 줄과 b.fix 는 그대로
       const lq0 = /^\d+(\.\d+)?$/.test(String(l.qty).trim()) ? null : String(l.qty).replace(/\s+/g, "");   // 숫자 하나뿐인 수량식(1)은 맞춰 보지 않는다 (보양 · 실리콘 1식처럼 한 번만 드는 것) // (v113) 줄과 같은 수량식인 구성품(문짝 · 문틀 · 경첩 · 손잡이 = rooms+1 …)은 줄의 수량을 그대로 따른다 — 줄에 1을 넣으면 아래도 1
-      line.detailAll = bom.items.map((b, k) => { let a = 0; try { a = !sc && String(b.qty).replace(/\s+/g, "") === lq0 ? qty : (+ev(b.qty, vd) || 0) } catch (e) {} if (bom.scale) { if (sc && !b.fix) a *= K; a = a > 0 ? Math.ceil(a - 1e-6) : 0 } else a = r1(a); const o = (E.dq || {})[l.id + "#" + k]; return { k, name: b.name, qty: o !== undefined && o !== "" ? +o : a, auto: a, unit: b.unit, note: b.note, hide: !!b.hide } }); line.detail = line.detailAll.filter(d => d.qty > 0 && !d.hide) }   // hide = 실장 화면에만 (롤 수 · 인원처럼 고객 견적서에 나가면 안 되는 것)   // 포함 내역: 실장이 수량을 고칠 수 있다 (E.dq)
+      line.detailAll = bom.items.map((b, k) => { let a = 0; try { a = !sc && String(b.qty).replace(/\s+/g, "") === lq0 ? qty : (+ev(b.qty, vd) || 0) } catch (e) {} if (bom.scale) { if (sc && !b.fix) a *= K; a = a > 0 ? Math.ceil(a - 1e-6) : 0 } else { if (cntU && !b.fix && /^\s*\d+(\.\d+)?\s*$/.test(String(b.qty))) a = a > 0 ? Math.ceil(a * qty / auto0 - 1e-6) : 0; a = r1(a) } const o = (E.dq || {})[l.id + "#" + k]; return { k, name: b.name, qty: o !== undefined && o !== "" ? +o : a, auto: a, unit: b.unit, note: b.note, hide: !!b.hide } }); line.detail = line.detailAll.filter(d => d.qty > 0 && !d.hide) }   // hide = 실장 화면에만 (롤 수 · 인원처럼 고객 견적서에 나가면 안 되는 것)   // 포함 내역: 실장이 수량을 고칠 수 있다 (E.dq)
     if (it.costVar) { const c = +st.c || 0; const m = STAFF_DATA ? it.m : marginOf(it); line.manualPrice = c ? roundPrice(c / (1 - m)) : ""; line.manualCost = c || ""; line.costInput = true }
     if (!l.set && st.p !== undefined && st.p !== "" && !lnPkStale(l, st)) { line.manualPrice = st.p; if (st.pk) line.pOwn = true }
     if (!l.set && st.pk && +st.pl > 0 && !lnPkStale(l, st)) { line.manualPrice = +st.pl / (qty || 1); line.pOwn = true; line.plFix = +st.pl; if (st.pq !== undefined && +st.pq !== +qty) line.plMoved = +st.pq }   // (v110) 1식으로 나가는 줄에 창에서 적은 금액 = ‘1식 금액’(pl) — 수량이 바뀌어도 그 금액 그대로 (포함 내역 · 원가는 수량을 따라감)   // (v110) pk = ‘품목 고치기 · 더하기’에서 금액을 적은 줄 — 원가는 단가표 원가 그대로   // 세트 줄의 단가는 관리자가 정한 1식 단가만 쓴다
@@ -738,7 +768,7 @@ function compute() {                                  // 본 계산 + ‘비교�
 }
 function compute0() {
   const S = spaces(), lines = [], errors = [];
-  if (D.stepLines) { computeLines(S, lines, errors); return finish(S, lines, errors, 0) }
+  if (D.stepLines) { computeLines(S, lines, errors); const fw = FLW_LAST, r = finish(S, lines, errors, 0); if (r) r.flw = fw || {}; return r }   // (v114) 딸린 줄 표는 그 계산 결과(R)에 붙인다 — 창의 미리 계산이 화면 알림으로 새지 않게
   const common = S.list.find(s => s.id === "common");
   const FT = S.list.filter(s => ["거실", "주방", "방"].includes(s.type) && selLabel(s, "floor") === "기본 마감").reduce((a, s) => a + s.A, 0);
   const totals = {};
@@ -3015,7 +3045,9 @@ function helpSend(q0) {
   const add = q.match(/^(추가|요청)\s*[:：]\s*(.+)/);
   if (add) { helpMiss(add[2].trim(), "추가"); helpSay("네, 요청 목록에 남겨 두었습니다. 쌓이면 한꺼번에 답을 채워 넣겠습니다."); return }
   if (/출처|근거|링크|source|어디서\s*(나온|나왔|본|찾은|가져)/i.test(q) && q.length <= 20) { helpSay(!HELP_LAST ? "먼저 궁금한 것을 물어봐 주세요. 답을 드린 뒤에 ‘출처’라고 적으시면 그 답의 출처를 알려 드립니다." : HELP_LAST.miss ? "방금은 준비된 답을 드리지 못해 출처도 없습니다." : HELP_LAST.own ? "방금 답은 프로그램이 지금 견적과 회사 기준 계산식(석고보드 = 면적 ÷ 1.62, 각재 = 석고 1장당 3개·12개 1단)으로 낸 값입니다." : kbSrc(HELP_LAST.es, HELP_LAST.ai)); return }
+  const fq0 = {}; try { for (const b of FLW_BIGS()) fq0[b] = JSON.stringify((E.ln || {})[b] || null) } catch (e) { }
   let own = null; try { own = helpDo(q) } catch (e) { own = null }
+  if (own && typeof own === "string") { try { const ch = Object.keys(fq0).filter(b => JSON.stringify((E.ln || {})[b] || null) !== fq0[b]); if (ch.length) R = compute(); const m = ch.length ? flwManMsg(ch, true) : ""; if (m) own += `<div class="hk">${esc(m)}</div>` } catch (e) { } }   // (v114) 챗봇으로 큰 줄을 바꿨는데 직접 넣은 딸린 줄이 그대로 남았으면 한 줄
   if (own) { helpSay(own); HELP_TURNS.push({ role: "user", content: q }, { role: "assistant", content: helpTxt(own).slice(0, 700) }); HELP_LAST = { q, es: [], own: true, topic: HELP_LAST && HELP_LAST.topic }; return }
   if (!/^(더\s*)?자세히/.test(q)) helpHist(q);
   const more = q.length <= 14 && /^(더|좀더)?(자세히|자세하게|상세히|풀어서|설명해)/.test(q.replace(/\s+/g, ""));
@@ -3516,6 +3548,33 @@ document.addEventListener("click", ev0 => { const t = ev0.target, a = t.closest 
   const l = lnFind(o.dataset.tileon); if (!l) return; setLn(l, { on: true });
   for (const id of ["tileSub", "tileLabor"]) { const x = lnFind(id); if (x && !lnState(x).on) setLn(x, { on: true }) }   // 타일 부자재·작업비가 꺼져 있으면 함께 켠다
   refresh(); toast(`‘${l.label || aliasOf(l.items[0])}’을(를) 넣었습니다. 그 줄에서 치수나 박스 수를 확인하세요.`) });
+document.head.insertAdjacentHTML("beforeend", `<style>.flwq{grid-column:2/-1;margin:2px 0 2px 4px;font-size:15px;color:var(--muted,#555);line-height:1.5}.flwq b{color:var(--ink,#222)}.flwbox{grid-column:2/-1;margin:6px 0 4px 4px;min-width:0;padding:10px 12px;border:1.5px solid #f0a35a;border-radius:10px;background:#fff3e6;color:#5a3300;font-size:16px;line-height:1.6;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}.flwbox.lt{background:#fff9f2;border-color:#f6c896}.flwbox>div{margin:2px 0}.flwbox b{font-weight:800;color:#3d2200}.flwbtn{display:inline-flex;align-items:center;min-height:36px;margin:4px 0 2px 6px;padding:4px 14px;border:1.5px solid #c96a12;border-radius:8px;background:#fff;color:#8a4300;font:inherit;font-weight:700;cursor:pointer;vertical-align:middle}.flwbtn:hover{background:#ffe6cc}@media print{.flwbox,.flwq{display:none}}</style>`);   // (v114) 큰 줄 · 딸린 줄 ‘직접 넣은 수량 · 맞추기’ 상자와 단추 — 눈에 띄게 (사용자는 눈이 좋지 않다)
+function flwNote(l, st) {                             // (v114) 큰 줄 아래 ‘함께 바뀜’ · 딸린 줄 아래 ‘○○ 기준’ / ‘직접 넣은 수량’ — 실장 화면에만 (수량만 · 금액 글 없음)
+  if (!st.on || !R || !R.flw) return ""; const F = R.flw, rl = id => (R.all || R.lines).find(x => x.key === "ln|" + id), nm = id => { const y = lnFind(id); return y ? lineLabel(y).replace(/\s*\(.*?\)\s*/g, "") : id }, un = id => { const x = rl(id); return x ? x.unit || "" : "" };
+  const man = id => { const x = E.ln[id]; return !!(x && x.q !== undefined && x.q !== "") }; let h = "";
+  const deps = Object.entries(F).filter(([id, f]) => { const y = lnFind(id); return f.big.includes(l.id) && y && lnState(y).on });   // 꺼져 있는 딸린 줄(문 철거 등)은 말하지 않는다
+  if (deps.length) { const ok = flwAct(l.id), tgt = f => ok ? f.v : f.vBy[l.id], cur = id => { const x = rl(id); return x ? x.qty : 0 };
+    const on = deps.filter(([id, f]) => f.act && !man(id)), pend = deps.filter(([id, f]) => !ok && f.vBy[l.id] !== f.v && !man(id)), mine = deps.filter(([id, f]) => ok && man(id) && +E.ln[id].q !== tgt(f));   // mine = 직접 넣은 수량이라 따라가지 않은 줄 (맞추면 될 수가 같으면 말하지 않는다)
+    const big = (() => { const x = rl(l.id); return x ? `${nm(l.id)} ${x.qty}${x.unit || ""}` : nm(l.id) })();
+    if (on.length) h += `<div class="flwq flw">함께 바뀜: ${on.map(([id, f]) => `${esc(nm(id))} ${f.v0}${esc(un(id))} → <b>${f.v}${esc(un(id))}</b>`).join(" · ")}</div>`;
+    if (mine.length) h += `<div class="flwbox flw">${mine.map(([id, f]) => `<div>${esc(nm(id))}${josa(nm(id))} 직접 넣은 <b>${cur(id)}${esc(un(id))}</b> 그대로입니다 · ${esc(big)}에 맞추면 <b>${tgt(f)}${esc(un(id))}</b> <button type="button" class="flwbtn" data-lnq0="${id}" title="직접 넣은 수량을 지우고 ${esc(big)}에 맞춥니다 (금액이 바뀝니다)">↺ 맞추기</button></div>`).join("")}${mine.length > 1 ? `<div><button type="button" class="flwbtn" data-lnq0="${mine.map(([id]) => id).join(",")}">↺ 모두 맞추기</button></div>` : ""}</div>`;   // (v114) 큰 줄 자리에서 한 번 더 확인하고 고른다 — 누르지 않으면 아무것도 안 바뀐다
+    if (pend.length) h += `<div class="flwbox flw">딸린 줄(${pend.map(([id, f]) => `${esc(nm(id))} <b>${cur(id)}${esc(un(id))}</b> → 맞추면 <b>${f.vBy[l.id]}${esc(un(id))}</b>`).join(" · ")})은 예전 수량 그대로입니다 <button type="button" class="flwbtn" data-flwon="${l.id}" title="딸린 줄을 이 줄의 수량에 맞춥니다 (금액이 바뀝니다)">↺ 이 수량에 맞추기</button></div>` }
+  const f = F[l.id];
+  if (f) { const b = f.big.map(id => { const x = rl(id); return x ? `${nm(id)} ${x.qty}${x.unit || ""}` : "" }).filter(Boolean).join(" + ");
+    if (man(l.id)) h += `<div class="flwbox lt flw">직접 넣은 수량입니다 <button type="button" class="flwbtn" data-lnq0="${l.id}" title="직접 넣은 수량을 지우고 ${esc(b)} 기준으로 맞춥니다">↺ ${esc(f.big.map(nm).join(" · "))} 수량에 맞추기</button></div>`;
+    else if (f.act) h += `<div class="flwq flw">${esc(b)} 기준</div>` }
+  return h }
+document.addEventListener("click", ev0 => { const a = ev0.target.closest("[data-flwon]"), b = ev0.target.closest("[data-lnq0]"); if (!a && !b) return;   // (v114) 딸린 줄 맞추기 (금액이 바뀐다 · 화면 왼쪽 아래 ‘↶ 되돌리기’로 돌아온다)
+  if (a) { E.flw = { ...(E.flw || {}), [a.dataset.flwon]: 1 }; refresh(); toast("딸린 줄을 이 수량에 맞췄습니다. 되돌리려면 화면 왼쪽 아래 ‘↶ 되돌리기’."); return }
+  let n = 0; for (const id of String(b.dataset.lnq0).split(",")) { const l = lnFind(id); if (!l || !E.ln[l.id]) continue; const x = { ...E.ln[l.id] }; delete x.q; E.ln[l.id] = x; lnTidy(l); n++ }
+  if (!n) return; refresh(); toast("큰 줄 수량에 맞췄습니다. 되돌리려면 화면 왼쪽 아래 ‘↶ 되돌리기’.") });
+function josa(w) { const c = String(w || "").trim().slice(-1).charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 === 0 ? "는" : "은" }   // (v114) 은/는
+function flwToast(bigs) {                              // (v114) 큰 줄 수량을 바꾼 그때, 직접 넣은 수량이라 따라가지 않은 딸린 줄이 있으면 한 줄 알림
+  const m = flwManMsg(bigs); if (m) toast(m) }
+function flwManMsg(bigs, chat) { const F = (R && R.flw) || {}, out = [];   // (v114) 직접 넣은 수량이라 따라가지 않은 딸린 줄 한 줄 글 (알림 · 챗봇 답)
+  for (const b of bigs) for (const [id, f] of Object.entries(F)) { if (!f.big.includes(b) || !flwAct(b)) continue; const y = lnFind(id), x = E.ln[id]; if (!y || !lnState(y).on || !x || x.q === undefined || x.q === "" || +x.q === f.v) continue; const nm = lineLabel(y).replace(/\s*\(.*?\)\s*/g, ""), bn = lineLabel(lnFind(b)).replace(/\s*\(.*?\)\s*/g, ""); if (!out.some(o => o[0] === nm)) out.push([nm, bn]) }
+  if (!out.length) return ""; const a = `${out.map(o => o[0]).join(" · ")}${josa(out[out.length - 1][0])} 직접 넣은 수량이라 그대로 두었습니다`;
+  return chat ? `${a} (${out[0][1]} 줄 아래에서 맞출 수 있습니다)` : `${a} — ${out[0][1]} 줄 아래에서 맞출 수 있습니다` }
 const pFmt = v => v === undefined || v === "" || v === null || !isFinite(+v) ? "" : (+v).toLocaleString("ko-KR", { maximumFractionDigits: 2 });   // (v110) 단계 화면의 단가 칸 — 쉼표
 function lnRow(l) {
   if (l.sel && D._woodSet && !lnState(l).opt) return selRow(l);
@@ -3537,7 +3596,7 @@ function lnRow(l) {
   if (st.on && l.bom && l.bom.mode === "replace" && st.p !== undefined && st.p !== "") sub = `<div class="bom note">견적서 포함 내역(수량 자동): ${esc(((main || {}).detail || []).map(d => d.name.replace(/\s*\(.*?\)/g, "") + " " + d.qty + d.unit).join(" · "))}</div>`;
   else if (st.on && l.bom && l.bom.mode === "replace") sub = `<details class="bom det"><summary>포함 자재 ${ls.length}가지 <span class="note">${esc(ls.map(x => aliasOf(x.name).replace(/\s*\(.*?\)/g, "") + " " + x.qty + x.unit).join(" · "))}</span> <b class="note">· 수량까지 고치려면 펼치기</b></summary>${ls.map(x => `<label class="bi"><span>${esc(aliasOf(x.name))}${x.it.spec ? `<small>${esc(x.it.spec)}</small>` : ""}</span><span class="nb"><input type="number" min="0" step="1" data-lq="${esc(x.key)}" value="${x.qty}"><span class="note">${esc(x.unit)}</span></span><span class="mp">${x.tbd ? '<span class="tbd">단가 미정</span>' : won(x.amt)}</span></label>`).join("")}</details>`;
   if (st.on && main && main.detailAll && main.detailAll.length) { const dqn = main.detailAll.filter(d => !d.hide && d.qty !== d.auto).length;   // (v113) 직접 고친 포함 내역 수량은 줄 수량을 바꿔도 그대로 — 그렇다고 알리고 되돌리는 단추
-    sub = `<details class="bom det"${dqn ? " open" : ""}><summary>포함 내역 ${main.detail.length}가지 <span class="note">${esc(main.detailAll.filter(d => d.qty > 0).map(d => d.name + " " + d.qty + d.unit + (d.hide ? "(실장만)" : "")).join(" · "))}</span> <b class="note">· 눌러서 수량 고치기</b>${dqn ? ` <b class="note" style="color:#b45309">· 직접 고친 수량 ${dqn}개</b>` : ""}</summary>${dqn ? `<p class="note" style="margin:2px 0 4px;color:#b45309">직접 고친 수량은 줄 수량을 바꿔도 그대로입니다. <button type="button" class="wtr" data-dqr="${l.id}#*" title="포함 내역을 모두 이 줄의 수량에 맞춥니다">↺ 줄 수량에 맞추기</button></p>` : ""}${main.detailAll.map(d => `<label class="bi"><span>${esc(d.name)}${d.note ? `<small>${esc(d.note)}</small>` : ""}</span><span class="nb"><input type="number" min="0" step="1" data-dq="${l.id}#${d.k}" value="${d.qty}" title="0으로 하면 견적서의 포함 내역에서 빠집니다"><span class="note">${esc(d.unit)}</span></span><span class="mp">${d.hide ? "실장만 봄" : d.qty !== d.auto ? `고침 <small>(자동 ${d.auto})</small> <button type="button" class="wtr" data-dqr="${l.id}#${d.k}" title="자동 수량(${d.auto})으로">↺</button>` : "포함"}</span></label>`).join("")}<p class="note" style="margin:4px 0 0">포함 내역은 금액에 이미 들어 있습니다. 줄의 수량을 바꾸면 함께 바뀝니다(한 번만 드는 것은 그대로). 여기서 고치면 견적서에 적히는 내용만 바뀝니다. 비우면 자동값으로 돌아갑니다.</p></details>` }
+    sub = `<details class="bom det"${dqn ? " open" : ""}><summary>포함 내역 ${main.detail.length}가지 <span class="note">${esc(main.detailAll.filter(d => d.qty > 0).map(d => d.name + " " + d.qty + d.unit + (d.hide ? "(실장만)" : "")).join(" · "))}</span> <b class="note">· 눌러서 수량 고치기</b>${dqn ? ` <b class="note" style="color:#b45309">· 직접 고친 수량 ${dqn}개</b>` : ""}</summary>${dqn ? `<p class="note" style="margin:2px 0 4px;color:#b45309">직접 고친 수량은 줄 수량을 바꿔도 그대로입니다${(main.detailAll.filter(d => !d.hide && d.qty !== d.auto).map(d => esc(d.name.replace(/\s*\(.*?\)\s*/g, "")) + " " + d.qty + esc(d.unit || "") + " → 맞추면 " + d.auto + esc(d.unit || ""))).length ? " (" + main.detailAll.filter(d => !d.hide && d.qty !== d.auto).map(d => esc(d.name.replace(/\s*\(.*?\)\s*/g, "")) + " " + d.qty + esc(d.unit || "") + " → 맞추면 " + d.auto + esc(d.unit || "")).join(" · ") + ")" : ""}. <button type="button" class="wtr" data-dqr="${l.id}#*" title="포함 내역을 모두 이 줄의 수량에 맞춥니다">↺ 줄 수량에 맞추기</button></p>` : ""}${main.detailAll.map(d => `<label class="bi"><span>${esc(d.name)}${d.note ? `<small>${esc(d.note)}</small>` : ""}</span><span class="nb"><input type="number" min="0" step="1" data-dq="${l.id}#${d.k}" value="${d.qty}" title="0으로 하면 견적서의 포함 내역에서 빠집니다"><span class="note">${esc(d.unit)}</span></span><span class="mp">${d.hide ? "실장만 봄" : d.qty !== d.auto ? `고침 <small>(자동 ${d.auto})</small> <button type="button" class="wtr" data-dqr="${l.id}#${d.k}" title="자동 수량(${d.auto})으로">↺</button>` : "포함"}</span></label>`).join("")}<p class="note" style="margin:4px 0 0">포함 내역은 금액에 이미 들어 있습니다. 줄의 수량을 바꾸면 함께 바뀝니다(한 번만 드는 것은 그대로). 여기서 고치면 견적서에 적히는 내용만 바뀝니다. 비우면 자동값으로 돌아갑니다.</p></details>` }
   if (st.on && l.set && main && main.detail && main.detail.length) { const pv = main.detail.reduce((a, d) => a + d.qty * (+unitPrice(byName[d.name] || {}, E) || 0), 0);   // 세트 줄: 포함 내역을 낱개로 샀을 때의 값과 견줘 보여 준다
     if (pv) sub += `<div class="bom note">낱개로 사면 ${won(pv)}원 → ${main.qty}식 ${won(main.amt)}원${admP && main.amt ? ` <span class="cost">· 원가 ${won(main.cost)}원 · 마진 ${Math.round((1 - main.cost / main.amt) * 1000) / 10}%</span>` : ""}</div>` }
   if (st.on && l.id === "woodLabor" && D._woodSet) sub = woodMenNote() + sub;
@@ -3545,6 +3604,7 @@ function lnRow(l) {
   const amtB = ls.reduce((a, x) => a + (x.amtB ?? x.amt), 0), dnote = bdm && bdm._ok && Math.abs(amtB - (bdm[l.id] || 0)) >= 1 ? `<div class="bom note dln">${dltChip(amtB - (bdm[l.id] || 0))} <span class="note">자동(기본) ${won(bdm[l.id] || 0)}원 → 지금 ${won(amtB)}원${amtB !== amt ? " (마진 조정 전)" : ""}</span> <button type="button" class="wtr" data-lnreset="${l.id}" title="이 줄의 수량·종류·금액을 자동(기본)으로 되돌립니다">↺ 기본으로</button></div>` : "";
   if (st.on && main && main.plMoved !== undefined) sub += `<div class="bom note dln"><b>수량이 바뀌었지만 적어 둔 1식 금액은 그대로입니다</b> <span class="note">(적을 때 ${main.plMoved}${esc(main.unit || "")} → 지금 ${main.qty}${esc(main.unit || "")})</span> <button type="button" class="wtr" data-lnpclr="${l.id}">↺ 자동 금액으로</button></div>`;   // (v110) 실장 화면에만
   if (st.on && l.id === "down") sub += downPlaces(auto);
+  sub += flwNote(l, st);
   const cms = (R.cmp || []).filter(x => x.lid === l.id), cOpen = CMP_OPEN === l.id, sg = d => (d > 0 ? "+" : d < 0 ? "−" : "±") + won(Math.abs(d));
   const optCtl = !st.on ? `<button type="button" class="btn ghost sm cmpb" data-cmpset="${l.id}|1" title="합계에는 넣지 않고 금액만 따로 보여 줍니다">비교견적에 넣기</button>`
     : st.opt ? `<button type="button" class="btn ghost sm cmpb" data-cmpset="${l.id}|0" title="비교견적에서 빼고 합계에 넣습니다">합계에 넣기</button>`
@@ -3583,6 +3643,7 @@ document.addEventListener("input", ev0 => {
     const l = Object.values(D.stepLines).flat().find(x => x.id === el.dataset.ln);
     const raw = el.dataset.lf === "p" || el.dataset.lf === "pl" ? String(el.value).replace(/[,\s원]/g, "") : el.value; if ((el.dataset.lf === "p" || el.dataset.lf === "pl") && raw !== "" && !/^\d+(\.\d+)?$/.test(raw)) return;   // (v110) 쉼표가 든 단가
     setLn(l, { [el.dataset.lf]: raw === "" ? undefined : (el.dataset.py ? Math.round(+raw * PYM * 10) / 10 : +raw), on: true });
+    if (el.dataset.lf === "q" && FLW_BIGS().has(l.id)) { clearTimeout(flwToast.t); flwToast.t = setTimeout(() => flwToast([l.id]), 900) }   // (v114) 직접 넣은 딸린 줄이 그대로 남았으면 알림
     R = compute(); renderSummary(); save(); const row = el.closest(".pk"), mv = row.querySelector("[data-m2v]"); if (mv) { const ml = (R.all || R.lines).find(x => x.key === "ln|" + l.id); if (ml) mv.textContent = `(${ml.qty}㎡)` } row.classList.remove("off"); row.querySelector("input[type=checkbox]").checked = true;
     if (!(l.sel && D._woodSet && !lnState(l).opt)) row.querySelector(".amt").textContent = won((R.all || R.lines).filter(x => x.lid === l.id).reduce((a, x) => a + x.amt, 0));
     clearTimeout(LN_T); LN_T = setTimeout(reKeep, 1200);
@@ -3950,6 +4011,10 @@ function itwPlan(live) {                              // 고친 것 · 더한 �
       for (const [rk, d] of Object.entries(S.ed)) { if (d.off || (d.q == null && d.amt == null)) continue; const g = g0.get(rk), b = g ? g.amt : 0, a = out.after[rk] || 0; if (a >= 3e6 && a >= 10 * Math.max(b, 1)) { out.huge.push(g && g.main ? custName(g.main.docName || aliasOf(g.main.name)) : rk); out.hugeK[rk] = 1 } }
       out.hugeP = (nowP > 0 && b2.amt >= 3 * nowP && b2.amt - nowP >= 1e7) || (nowP === 0 && b2.amt >= 3e7) }
     out.pAfter = b2.amt; out.cAfter = b2.cost; out.total = R2.total; out.dTotal = R2.total - keepR.total; out.dSum = R2.sum - keepR.sum;
+    { const bp0 = keepR.byProc || {}, bp1 = R2.byProc || {}, ln = (RR, id) => (RR.all || RR.lines).find(x => x.key === "ln|" + id) || {};   // (v114) 큰 줄을 따라 바뀐 딸린 줄 · 함께 바뀌는 다른 공정
+      out.oth = PROCS.filter(p => p !== pr && Math.round((bp0[p] || {}).amt || 0) !== Math.round((bp1[p] || {}).amt || 0)).map(p => [p, (bp0[p] || {}).amt || 0, (bp1[p] || {}).amt || 0]);
+      out.flw = Object.keys(flwRules()).map(id => { const a = ln(keepR, id), b = ln(R2, id); return [id, a.qty || 0, b.qty || 0, b.unit || a.unit || ""] }).filter(x => x[1] !== x[2] && !(S.ed["l:" + x[0]] || {}).q);
+      out.flwMan = Object.entries(R2.flw || {}).filter(([id, f]) => { const y = lnFind(id), x = E.ln[id]; return f.act && y && lnState(y).on && x && x.q !== undefined && x.q !== "" && +x.q !== f.v && f.big.some(b => (S.ed["l:" + b] || {}).q != null) }).map(([id, f]) => [id, +E.ln[id].q, f.v, ln(R2, id).unit || ""]) }   // (v114) 직접 넣은 수량이라 그대로인 딸린 줄 (맞추면 될 수)
   } catch (e) { out.err = "미리 계산하지 못했습니다: " + String(e && e.message || e) } finally { if (!live) { E = keepE; R = keepR } }
   return out;
 }
@@ -4006,6 +4071,7 @@ function itwHtml() {
     <div class="ivadd"><button type="button" class="btn sm" id="itwRow">＋ 품목 이름 적기</button><button type="button" class="lk" id="itwBulk">${S.bulk ? "▴ 접기" : "여러 개 한꺼번에 적기 ▾"}</button></div>
     ${S.bulk ? `<div class="ivbulk"><textarea id="itwTxt" rows="4" placeholder="폐기물 추가&#10;욕실 수전 2개" aria-label="한 줄에 하나씩">${esc(S.txt)}</textarea><button type="button" class="btn sm" id="itwFind">줄로 넣기 →</button></div>` : ""}
     <div class="ivfoot"><div class="ivsum">${esc(lab)} 지금 <b>${won(now.p)}</b> → 넣은 뒤 <b class="big">${won(pA)}원</b> <small>(총 합계 ${dT >= 0 ? "+" : "−"}${won(Math.abs(dT))}원)</small></div>
+      ${!P.err && P.flw && P.flw.length ? `<div class="note ivflw" style="flex:1 0 100%;margin:2px 0">함께 바뀜: ${P.flw.map(([id, a, b, u]) => { const y = lnFind(id); return `${esc(y ? lineLabel(y).replace(/\s*\(.*?\)\s*/g, "") : id)} ${a}${esc(u)} → <b>${b}${esc(u)}</b>` }).join(" · ")}</div>` : ""}${!P.err && P.flwMan && P.flwMan.length ? `<div class="note ivflw" style="flex:1 0 100%;margin:2px 0">직접 넣은 수량이라 그대로: ${P.flwMan.map(([id, a, b, u]) => { const y = lnFind(id); return `${esc(y ? lineLabel(y).replace(/\s*\(.*?\)\s*/g, "") : id)} ${a}${esc(u)} (맞추면 ${b}${esc(u)})` }).join(" · ")} — 넣은 뒤 그 큰 줄 아래에서 맞출 수 있습니다</div>` : ""}${!P.err && P.oth && P.oth.length ? `<div class="note ivflw" style="flex:1 0 100%;margin:2px 0">함께 바뀌는 공정: ${P.oth.map(([p, a, b]) => `${esc(PROC_LABEL[p] || p)} ${won(a)} → <b>${won(b)}원</b>`).join(" · ")}</div>` : ""}
       ${P.note && !P.err ? `<div class="ivmsg">${esc(P.note)}</div>` : ""}${!P.err && (P.huge.length || P.hugeP) ? `<div class="down ivmsg">금액이 아주 큽니다${P.huge.length ? ` — ${esc(P.huge.slice(0, 3).join(" · "))}` : ""} · 수량과 금액을 확인해 주세요${ITW_ARM === "huge" ? " · 맞으면 ‘견적서에 넣기’를 한 번 더 누르세요" : ""}</div>` : ""}${P.err ? `<div class="down ivmsg">${esc(P.err)}</div>` : ITW_ARM === "free" ? '<div class="down ivmsg">금액이 없는 줄은 견적서에 ‘별도 협의’로 나갑니다 — 그대로 넣으려면 한 번 더 누르세요</div>' : ITW_ARM === "big" ? `<div class="down ivmsg">줄 금액이 원래의 ${Math.round((P.big || 1) * 100)}%가 됩니다 — 맞으면 한 번 더 누르세요</div>` : ""}
       <div class="toolbar"><button type="button" class="btn" data-itwclose>닫기</button><button type="button" class="btn primary" id="itwAdd"${chg && !P.err ? "" : " disabled"}>견적서에 넣기</button></div></div>
   </div></div>`;
@@ -4068,7 +4134,7 @@ document.addEventListener("click", ev0 => { const t = ev0.target; if (!t.closest
     ITW_ARM = ""; const pr = S.proc, t0 = R.total, a0 = itwNow(pr).p, items = itwLogText(P), beforeJ = snapE().j, L = itwPlan(true); refresh(); save();
     const a1 = itwNow(pr).p; if (Math.round(a1) !== Math.round(P.pAfter)) toast(`미리 본 금액(${won(P.pAfter)}원)과 넣은 금액(${won(a1)}원)이 다릅니다 — 확인해 주세요.`);
     S.done = { res: L.res, items, t0, t1: R.total, a0, a1, beforeJ, afterJ: snapE().j }; itwDraw();
-    toast(`${PROC_LABEL[pr]} ${won(a0)}원 → ${won(a1)}원 · 총 합계 ${won(t0)}원 → ${won(R.total)}원`); return } });
+    toast(`${PROC_LABEL[pr]} ${won(a0)}원 → ${won(a1)}원 · 총 합계 ${won(t0)}원 → ${won(R.total)}원`); { const bg = Object.keys(S.ed).filter(k => k.startsWith("l:") && S.ed[k].q != null).map(k => k.slice(2)); if (bg.length) setTimeout(() => flwToast(bg), 3500) } return } });
 document.addEventListener("change", ev0 => { const el = ev0.target; if (!el.closest || !el.closest("#itwBox") || !ITW) return; const d = el.dataset, S = ITW, back = m => { toast(m); itwDraw() }, s = String(el.value || "").trim();
   if (d.ivsel !== undefined) { if (el.value !== S.proc) { ITW = itwNew(el.value); if (itwChanged(S)) toast("공정을 바꿔 고치던 것은 넣지 않았습니다.") } itwDraw(); return }
   if (d.itrinc !== undefined) { const [i, k] = String(d.itrinc).split("|"), r = S.rows[+i]; r.inc = INC_K.filter(x => x === k ? el.checked : r.inc.includes(x)); itwDraw(); return }
