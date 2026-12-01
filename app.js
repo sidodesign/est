@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-11-30.114"
+const APP_VER = "2026-12-01.115"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -4799,8 +4799,8 @@ document.addEventListener("change", ev0 => {
 function cmpSummary() {                              // 합계 칸: 비교견적(별도) 모아 보기
   const o = R.opt || [], c = R.cmp || []; if (!o.length && !c.length) return '<div class="cmpsum empty note" title="공사 줄의 ‘비교견적’ 단추를 누르면 합계에 넣지 않고 금액만 따로 낼 수 있습니다. (예: 장판 ↔ 강마루, 문 교체 ↔ 필름)"><b>비교견적</b> 공사 줄의 ‘비교견적’ 단추로 따로 냅니다 (합계 미포함)</div>';
   const by = new Map(); for (const l of o) { const k = l.lid || l.key, x = lnFind(l.lid); if (!by.has(k)) by.set(k, { n: l.extra ? (l.film ? "필름 · " + l.spaceName : (l.name || "직접 입력")) : (x ? lineLabel(x) : aliasOf(l.name)), a: 0 }); by.get(k).a += l.amt }
-  return `<div class="cmpsum"><div class="cmpt">비교견적 <small>별도 · 합계 미포함 · VAT 별도</small></div>`
-    + [...by.values()].map(x => `<div class="srow sub"><span>별도 · ${esc(x.n)}</span><span>${won(x.a)}</span></div>`).join("") + (o.length ? `<div class="srow sub"><span><b>별도 합계</b></span><b>${won(R.optSum)}</b></div>` : "")
+  return `<div class="cmpsum"><div class="cmpt">비교견적 <small>별도 · 합계 미포함</small></div>`
+    + [...by.values()].map(x => `<div class="srow sub"><span>별도 · ${esc(x.n)}</span><span>${won(x.a)}</span></div>`).join("") + (o.length ? optAllRows().map(([n, v, b]) => `<div class="srow sub optall"><span>${b ? "<b>" + n + "</b>" : n}</span>${b ? "<b>" + v + "</b>" : "<span>" + v + "</span>"}</div>`).join("") + (OPT_ALL_NOTE ? `<div class="srow sub optnote"><small>모두 하면 총 ${wonS(R.total + optAll().inc)}원 (VAT 포함)</small></div>` : "") : "")
     + c.map(x => `<div class="srow sub"><span>${esc(aliasOf(x.from))} → ${esc(aliasOf(x.to))}</span><span>${x.diff > 0 ? "+" : "−"}${won(Math.abs(x.diff))}</span></div>`).join("") + "</div>";
 }
 function renderSummary() {                             // (v89) 합계 칸은 화면보다 길면 안에서 스크롤된다 → 다시 그려도 보던 자리를 지킨다
@@ -4874,9 +4874,9 @@ async function copyTsv() {
   const rows = [["공정", "위치", "품명", "규격·비고", "구분", "수량", "단위", "단가", "금액"].join("\t")];
   for (const p of PROCS) for (const l of docRows(R.lines.filter(l => l.proc === p))) rows.push([PROC_LABEL[p], l.spaceName, docNm(l), custLine(l), l.kind, l.lump ? 1 : l.qty, custU(l), l.lump ? l.amt : l.price, l.amt].join("\t"));
   rows.push(["", "", "공사원가", "", "", "", "", "", R.sum].join("\t"), ["", "", "기업이윤", "", "", "", "", "", R.biz].join("\t"), ["", "", "공사비 합계(VAT 별도)", "", "", "", "", "", R.net].join("\t"), ["", "", "총 합계(VAT 포함)", "", "", "", "", "", R.total].join("\t"));
-  if ((R.opt || []).length || (R.cmp || []).length) rows.push("", ["옵션 · 비교 견적 (위 합계에 포함되지 않음 · VAT 별도)"].join("\t"));
+  if ((R.opt || []).length || (R.cmp || []).length) rows.push("", [(R.opt || []).length ? `옵션 · 비교 견적 (위 합계에 포함되지 않음 · 줄마다의 금액은 부가세 전 · 아래 합계 줄 참고)` : "옵션 · 비교 견적 (위 합계에 포함되지 않음 · VAT 별도)"].join("\t"));
   for (const l of R.opt || []) rows.push([PROC_LABEL[l.proc] || l.proc, l.spaceName, "[옵션] " + l.name, l.film ? "" : l.note, l.kind, l.qty, l.unit, l.price, l.amt].join("\t"));
-  if ((R.opt || []).length) rows.push(["", "", "옵션 합계", "", "", "", "", "", R.optSum].join("\t"));
+  if ((R.opt || []).length) for (const [n, , , v] of optAllRows()) rows.push(["", "", n, "", "", "", "", "", v].join("\t"));
   for (const c of R.cmp || []) rows.push(["", "", "[비교] " + aliasOf(c.label), `${aliasOf(c.from)} 대신 ${aliasOf(c.to)}`, "", "", "", c.diff, c.net].join("\t"));
   const t = rows.join("\n");
   try { await navigator.clipboard.writeText(t); toast("복사했습니다. 엑셀에 붙여넣으세요.") } catch (e) { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast("복사했습니다.") } catch (_) { toast("복사하지 못했습니다.") } ta.remove() }
@@ -4926,13 +4926,31 @@ const DETAIL_NOTE = { "1차 방수 (시멘트 액체방수)": "바닥 전체와 
   "ABS 기본 민자도어 (문짝 35T)": "무늬 없는 기본형 문짝", "ABS 문틀 (두께는 실측 후 확정)": "벽 두께에 맞춰 제작", "ABS 문틀 (욕실용 턱 있음)": "물 넘침을 막는 턱", "경첩": "문 1짝에 1조", "손잡이·실린더": "잠금 장치 포함", "문 설치비": "문을 달고 수평·간격 조정",
   "장판본드": "바닥재 접착", "프라이머": "바닥 접착력 보강", "실리콘": "틈새 마감" };
 const detailNote = d => { const n = d.note || DETAIL_NOTE[d.name] || "", a = kbNorm(n), b = kbNorm(d.name); return a && (a === b || b.includes(a)) ? "" : n };   // 견적서에 ‘구성 내역’이라고만 쓰지 않고 무엇인지 적는다
+/* (2026-12-01) 선택(별도) 공사 금액을 고객이 따라 계산할 수 있게 — 사용자: “총공사비 , 별도공사비 , 별도공사비 합계가 … 안맞게 나오고 있어 … 계산법을 알수가 없어” → “별도 금액은 그냥 별도로만 놔두고 일반 부가세전금액과 부가세 및 기업이윤 붙은 금액”.
+   두 줄만: 선택(별도) 합계(부가세 전 · R.optSum) / 기업이윤 · 부가세 포함 금액 = 선택을 모두 넣었을 때의 총 합계(VAT 포함) − 지금 총 합계 = (모두 넣었을 때 공사비 합계 − 지금 공사비 합계) × (1 + 부가세율). 실제로 늘어나는 금액과 1원도 다르지 않다. 표시만 — 견적 계산은 그대로. */
+function optAll() {                                 // compute() 의 합계와 같은 순서: 기업이윤 = ROUND(합 × 율) → 절사(FLOOR) → 부가세 ROUND
+  const unit = +D.settings.roundUnit || 10000, rate = D.settings.vat ?? 0.1, bizP = +E.biz || 0, s = R.sum + R.optSum;
+  const net2 = Math.floor((s + Math.round(s * bizP / 100)) / unit) * unit, total2 = net2 + Math.round(net2 * rate);
+  const tbd = (R.opt || []).filter(l => l.tbd).length;
+  return { unit, rate, bizP, net2, total2, netInc: net2 - R.net, inc: total2 - R.total, tbd };
+}
+const OPT_ALL_NOTE = true;   // 실장 화면 ‘견적 합계’ 칸에만 “모두 하면 총 ○원 (VAT 포함)” — 고객 문서에는 나가지 않는다 · 빼려면 false
+function wonS(v) { return (v < 0 ? "−" : "") + won(Math.abs(v)) }
+function optAllRows() {                              // [이름, 금액 글, 굵게, 금액] — 선택 공사도 일반 공사의 집계 방식과 같은 세 줄 (총 공사금액과 합친 금액은 적지 않는다)
+  const a = optAll();
+  return [["선택 공사 합계", wonS(R.optSum), 0, R.optSum], [a.bizP ? "선택 공사비 합계 (기업이윤 포함 · 부가세 별도)" : "선택 공사비 합계 (부가세 별도)", wonS(a.netInc), 0, a.netInc],
+    ["선택 공사 총 합계 (부가세 포함)" + (a.tbd ? ` · 별도 협의 ${a.tbd}건 제외` : ""), wonS(a.inc), 1, a.inc]];
+}
+function optIntro(hasCmp) {                          // 선택(별도) 줄이 있을 때의 안내 글
+  return `아래 금액은 위 총 공사금액에 <b>포함되지 않았습니다.</b> 줄마다의 금액은 ${optAll().bizP ? "기업이윤과 부가세가" : "부가세가"} 붙기 전 금액입니다.` + (hasCmp ? " 비교 줄은 바꾸시면 차액만큼 달라지며, 금액은 부가세 전입니다." : "");
+}
 function optDoc() {                                  // 상세견적서: 옵션 · 비교 견적 (총 공사금액에 넣지 않은 금액)
   const o = R.opt || [], c = R.cmp || []; if (!o.length && !c.length) return "";
-  const unit = +D.settings.roundUnit || 10000, withAll = Math.floor((R.sum + R.optSum) * (1 + (+E.biz || 0) / 100) / unit) * unit, sg = d => (d > 0 ? "+" : "−") + won(Math.abs(d));
-  return `<h2 style="margin-top:22px">비교견적 · 선택 공사 (별도)</h2><p class="note">아래 금액은 위 총 공사금액에 <b>포함되지 않았습니다.</b> 고르시면 그만큼 더해지거나 바뀝니다. (VAT 별도)</p>
+  const sg = d => (d > 0 ? "+" : "−") + won(Math.abs(d));
+  return `<h2 style="margin-top:22px">비교견적 · 선택 공사 (별도)</h2><p class="note">${o.length ? optIntro(c.length) : "아래 금액은 위 총 공사금액에 <b>포함되지 않았습니다.</b> 고르시면 그만큼 더해지거나 바뀝니다. (VAT 별도)"}</p>
     <table class="detail"><thead><tr><th>구분</th><th>품명</th><th>규격·비고</th><th class="r">수량</th><th>단위</th><th class="r">단가</th><th class="r">금액</th></tr></thead><tbody>`
     + o.map(l => `<tr><td>선택(별도)${l.spaceName && l.spaceName !== "공통공사" ? " · " + esc(l.spaceName) : ""}</td><td>${esc(docNm(l))}</td><td>${esc(l.film ? "" : custLine(l))}</td><td class="r">${l.lump ? 1 : l.qty}</td><td>${esc(custU(l))}</td><td class="r">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</td><td class="r">${l.tbd ? "-" : won(l.amt)}</td></tr>`).join("")
-    + (o.length ? `<tr class="ps"><td colspan="6" class="r">선택(별도) 합계</td><td class="r">${won(R.optSum)}</td></tr><tr class="ps"><td colspan="6" class="r">선택 공사를 모두 넣었을 때 공사비 합계</td><td class="r">${won(withAll)}</td></tr>` : "")
+    + (o.length ? optAllRows().map(([n, v, b]) => `<tr class="ps optall"><td colspan="6" class="r">${b ? "<b>" + n + "</b>" : n}</td><td class="r">${b ? "<b>" + v + "</b>" : v}</td></tr>`).join("") : "")
     + c.map(x => `<tr><td>비교</td><td>${esc(aliasOf(x.label))}</td><td>${esc(aliasOf(x.from))} 대신 ${esc(aliasOf(x.to))}</td><td></td><td></td><td class="r">${sg(x.diff)}</td><td class="r">${won(x.net)}</td></tr>`).join("")
     + (c.length ? `<tr class="ps"><td colspan="7" class="note" style="text-align:left">비교 줄: ‘단가’ 칸은 지금 견적과의 차이, ‘금액’ 칸은 그렇게 바꿨을 때의 공사비 합계입니다.</td></tr>` : "") + "</tbody></table>";
 }
@@ -6308,12 +6326,14 @@ function buildEstimateXlsx() {
   tot(`부가세 (${Math.round(vat * 100)}%)`, { f: `ROUND(F${rn}*${vat},0)`, v: R.vat });
   tot("총 합계 (VAT 포함)", { f: `F${rn}+F${rv}`, v: R.total }, 8);
   const xo = R.opt || [], xc = R.cmp || [];   // 옵션 · 비교 견적: 합계 아래에 따로 (위 합계 식에는 들어가지 않는다)
-  if (xo.length || xc.length) { d.push(pad([], 0)); d.push(pad([B("옵션 · 비교 견적 (위 합계에 포함되지 않음 · VAT 별도)", 4)], 4)); const o1 = d.length + 1;
+  if (xo.length || xc.length) { d.push(pad([], 0)); d.push(pad([B(xo.length ? `옵션 · 비교 견적 (위 합계에 포함되지 않음 · 줄마다의 금액은 부가세 전 · 아래 합계 줄 참고)` : "옵션 · 비교 견적 (위 합계에 포함되지 않음 · VAT 별도)", 4)], 4)); const o1 = d.length + 1;
     for (const l of xo) { const r = d.length + 1, nm = l.docName || aliasOf(l.name);
       d.push(pad([B("[옵션] " + nm, 2), B([l.spaceName !== "공통공사" ? l.spaceName : "", nm !== l.name ? l.name : "", l.film ? "" : l.note].filter(Boolean).join(" · "), 2), B(l.lump ? 1 : l.qty, 9), B(custU(l), 2),
         B(l.tbd ? null : (l.lump ? l.amt : l.price), 3), B(l.tbd ? "별도 협의" : { f: `C${r}*E${r}`, v: l.amt }, l.tbd ? 9 : 3), B("별도 (합계 미포함)", 2)], 2)) }
-    if (xo.length) { const r = d.length + 1; d.push(pad([B("옵션 합계", 5), B(null, 5), B(null, 5), B(null, 5), B(null, 5), B({ f: `SUM(F${o1}:F${r - 1})`, v: R.optSum }, 5), B(null, 5)], 5));
-      d.push(pad([B("옵션을 모두 넣었을 때 공사비 합계", 5), B(null, 5), B(null, 5), B(null, 5), B(null, 5), B({ f: `FLOOR((F${rc}+F${r})*(1+${biz}/100),${unit})`, v: Math.floor((R.sum + R.optSum) * (1 + biz / 100) / unit) * unit }, 5), B(null, 5)], 5)) }
+    if (xo.length) { const r = d.length + 1, x = `FLOOR(F${rc}+F${r}+ROUND((F${rc}+F${r})*${biz}/100,0),${unit})`, rs = optAllRows();   // (2026-12-01) 화면의 견적서와 같은 세 줄 · 같은 금액 (식: 모두 넣었을 때 − 지금) · 합친 금액은 적지 않는다
+      d.push(pad([B(rs[0][0], 5), B(null, 5), B(null, 5), B(null, 5), B(null, 5), B({ f: `SUM(F${o1}:F${r - 1})`, v: rs[0][3] }, 5), B(null, 5)], 5));
+      d.push(pad([B(rs[1][0], 5), B(null, 5), B(null, 5), B(null, 5), B(null, 5), B({ f: `${x}-F${rn}`, v: rs[1][3] }, 5), B(null, 5)], 5));
+      d.push(pad([B(rs[2][0], 5), B(null, 5), B(null, 5), B(null, 5), B(null, 5), B({ f: `${x}+ROUND(${x}*${vat},0)-F${rt}`, v: rs[2][3] }, 8), B(null, 5)], 5)) }
     for (const c of xc) d.push(pad([B("[비교] " + aliasOf(c.label), 2), B(`${aliasOf(c.from)} 대신 ${aliasOf(c.to)}`, 2), B(null, 9), B(null, 2), B(c.diff, 3), B(c.net, 3), B("단가 칸 = 차액 · 금액 칸 = 바꿨을 때 공사비 합계", 2)], 2)) }
   const q = "'상세견적서'!F";
   const g = [], gm = [], line = (t, st) => { g.push([B(t, st === undefined ? 10 : st), B(null, 0), B(null, 0), B(null, 0)]); gm.push(`A${g.length}:D${g.length}`) };
