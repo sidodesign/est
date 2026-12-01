@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-12-01.115"
+const APP_VER = "2026-12-01.116"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -4842,14 +4842,14 @@ document.addEventListener("click", ev0 => {
   if (a === "reprice") { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "한 번 더 누르면 금액이 바뀝니다"; return } delete E.fp; delete E.fpVer; refresh(); toast("현재 단가표로 다시 계산했습니다.") }
   if (a === "save") { snapshotPrices(); save(); const L = store.get("sido3_list", []).filter(x => x.id !== E.id), prevAt = E.savedAt || ""; E.savedAt = new Date().toISOString(); E.total = R.total; mgSnap(); delete E.draft; L.unshift(deep(E)); store.set("sido3_list", L) ? toast("저장했습니다.") : toast("이 브라우저에는 저장할 수 없습니다. 견적 파일로 내보내세요."); estBarUp();
     const fc = !!(SRV && SRV.force && SRV.force.id === E.id && Date.now() < SRV.force.until); if (SRV) SRV.force = null;   // 방금 ‘더 새 내용이 있다’는 안내를 보고 한 번 더 누른 것이면 덮어쓴다
-    srvSave(fc, prevAt).then(ok => { if (ok && ok.clash) { SRV.force = { id: E.id, until: Date.now() + 20000 }; toast(`이 기기에는 저장했습니다. 그런데 회사 저장소에는 ${whoSay(ok.who)} ${fmtAt(ok.at)}에 저장한 더 새 내용이 있어 아직 올리지 않았습니다. 화면 위 ‘회사 저장소에 더 새 내용’을 눌러 확인하세요. 내 내용으로 덮어쓰려면 20초 안에 ‘저장’을 한 번 더 누르세요.`) }
-      else if (ok === true) toast(fc ? "내 내용으로 회사 저장소를 덮어썼습니다." : "저장했습니다. 회사 저장소에도 올렸습니다."); else { const m = upSay(ok, "저장"); if (m) toast(m) } estBarUp() }) }   // (v104) 올라갔는지 사실대로 (upSay)
+    const sid = E.id; srvSave(fc, prevAt).then(ok => { if (ok && ok.clash) { SRV.force = { id: E.id, until: Date.now() + 20000 }; toast(`이 기기에는 저장했습니다. 그런데 회사 저장소에는 ${whoSay(ok.who)} ${fmtAt(ok.at)}에 저장한 더 새 내용이 있어 아직 올리지 않았습니다. 화면 위 ‘회사 저장소에 더 새 내용’을 눌러 확인하세요. 내 내용으로 덮어쓰려면 20초 안에 ‘저장’을 한 번 더 누르세요.`) }
+      else if (ok === true) toast(fc ? "내 내용으로 회사 저장소를 덮어썼습니다." : "저장했습니다. 회사 저장소에도 올렸습니다."); else upTell(ok, "저장", sid); estBarUp() }) }   // (v104) 올라갔는지 사실대로 (upSay)
   if (a === "doc") { if (lastCheck(b)) show("doc") }
   if (a === "new") newEst(b);
   if (a === "draft") { save(); const cur = store.get("sido3_list", []).find(x => x.id === E.id);
     if (cur && !cur.draft && estSig(cur) === estSig(E)) toast("이미 저장되어 있습니다(저장한 뒤 고친 내용이 없습니다).");
-    else { const ok = stashEst(true), up = stashEst.up; toast(ok ? "임시저장했습니다. ‘저장된 견적’에서 ‘이어 쓰기’를 누르면 쓰던 단계에서 다시 시작합니다." : "이 브라우저에는 더 저장할 수 없습니다. ‘견적 파일 내보내기’로 보관하세요.");
-      if (up) up.then(r => { if (r && r.clash) toast(`이 기기에는 임시저장했습니다. 회사 저장소에는 ${whoSay(r.who)} ${fmtAt(r.at)}에 저장한 더 새 내용이 있어 올리지 않았습니다. 화면 위 ‘회사 저장소에 더 새 내용’을 눌러 확인하세요.`); else if (r === true) toast("임시저장했습니다. 회사 저장소에도 올렸습니다 — 다른 기기에서 로그인해 이어 쓸 수 있습니다."); else { const m = upSay(r, "임시저장"); if (m) toast(m) } estBarUp() }) }   // (v104) 올라갔는지 사실대로 (upSay)
+    else { const did = E.id, ok = stashEst(true), up = stashEst.up; toast(ok ? "임시저장했습니다. ‘저장된 견적’에서 ‘이어 쓰기’를 누르면 쓰던 단계에서 다시 시작합니다." : "이 브라우저에는 더 저장할 수 없습니다. ‘견적 파일 내보내기’로 보관하세요.");
+      if (up) up.then(r => { if (r && r.clash) toast(`이 기기에는 임시저장했습니다. 회사 저장소에는 ${whoSay(r.who)} ${fmtAt(r.at)}에 저장한 더 새 내용이 있어 올리지 않았습니다. 화면 위 ‘회사 저장소에 더 새 내용’을 눌러 확인하세요.`); else if (r === true) toast("임시저장했습니다. 회사 저장소에도 올렸습니다 — 다른 기기에서 로그인해 이어 쓸 수 있습니다."); else upTell(r, "임시저장", did).then(estBarUp); estBarUp() }) }   // (v104) 올라갔는지 사실대로 (upSay)
     estBarUp() }
   if (a === "savedgo") show("saved");
   if (a === "backest") show(D.stepLines ? "check" : "est");
@@ -6653,9 +6653,11 @@ const OFF_SAY = { nocode: "회사 컴퓨터가 꺼져 있어, 지금은 ‘내 �
 function frontOffIn() {                               // 꺼져 있을 때 로그인됐다: 화면을 로그인한 상태로 맞추고 내 견적의 사본을 받는다
   frontHide(); const w = store.get("sido_srv_who", {}) || {}; if (w.name && !E.info.manager) { E.info.manager = w.name; save(); if ($("#info")) renderInfo() }
   srvChip(); const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved(); mirLoad();
-  toast(`${w.name ? w.name + " 실장님, " : ""}로그인했습니다. ${SRV.lna ? "회사 컴퓨터에 연결하지 못해" : "회사 컴퓨터가 꺼져 있어"} 저장해 둔 견적은 사본으로 보여 드립니다. 여기서 쓴 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 열어야 올라갑니다.`) }
+  toast(`${w.name ? w.name + " 실장님, " : ""}로그인했습니다. ${SRV.lna ? "회사 컴퓨터에 연결하지 못해" : "회사 컴퓨터가 꺼져 있어"} 저장해 둔 견적은 사본으로 보여 드립니다. ${FRONT && FRONT.box ? "긴급 모드로 씁니다 — 여기서 저장한 견적은 이 기기와 바깥 보관함에 두었다가 회사 컴퓨터가 켜지면 저절로 올라갑니다." : "여기서 쓴 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 열어야 올라갑니다."}`) }   // (v115) 긴급 모드 글과 맞춤
 async function frontDoLogin(id, code, keep) {         // → "" 됨 · "bad" · "wait:분" · "blocked" · "down"
-  let r, j = {}; try { r = await fetch(srvU("/api/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ login: id, code }) }); j = await r.json().catch(() => ({})) } catch (e) { return "down" }
+  let r, j = {}; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), SRV_QUICK);   // (v115) 6초 안에 대답이 없으면 꺼짐 — 꺼졌을 때의 로그인(문지기)으로 넘어간다
+  try { r = await fetch(srvU("/api/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ login: id, code }), signal: ac.signal }); j = await r.json().catch(() => ({})) } catch (e) { return "down" } finally { clearTimeout(tm) }
+  if (ac.signal.aborted || (r.ok && !j.token)) return "down";   // (v115) 대답 도중 시간 제한으로 끊겼다 — 틀림이 아니다
   if (r.ok && j.token) { frontSess({ tok: j.token, keep: !!keep, off: offCode() }); offCode(""); SRV.token = j.token; await srvConnect(); return SRV.me ? "" : SRV.down ? "down" : "bad" }
   return r.status === 429 ? "wait:" + (j.min || 10) : r.status === 403 ? "blocked" : r.status >= 500 ? "down" : "bad";
 }
@@ -6667,7 +6669,7 @@ function frontLogin(why, note) {                      // 로그인 창 (화면�
   <form style="background:#fff;border:1px solid #d5dbd7;border-radius:18px;max-width:27em;width:100%;box-shadow:0 10px 32px rgba(20,50,35,.12);overflow:hidden;font-size:18px;line-height:1.6;color:#1c2320">
     <div style="background:#2f7d59;color:#fff;padding:20px 24px 16px"><b style="display:block;font-size:1.4em;line-height:1.3">시도디자인 견적프로그램</b><span style="font-size:.92em;opacity:.95">실장 로그인</span></div>
     <div style="padding:16px 24px 22px">${down ? lnaNote() + `
-      <p style="margin:0 0 12px;padding:10px 12px;background:#fff6e5;border:1px solid #e8cf9a;border-radius:10px;font-size:.92em;line-height:1.55"><b>${SRV.lna ? "지금 회사 컴퓨터에 연결하지 못했습니다." : "지금 회사 컴퓨터가 꺼져 있습니다."}</b> ${hasU || (gate && !askU) ? "그래도 로그인됩니다. 저장해 둔 내 견적이 보이고, 새로 쓴 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 열어야 올라갑니다." : "이 기기에서 처음이면 <b>내 전용 주소</b>가 있어야 로그인됩니다 — 관리자에게 받은 글에 있는 주소입니다."}</p>` : ""}
+      <p style="margin:0 0 12px;padding:10px 12px;background:#fff6e5;border:1px solid #e8cf9a;border-radius:10px;font-size:.92em;line-height:1.55"><b>${SRV.lna ? "지금 회사 컴퓨터에 연결하지 못했습니다." : "지금 회사 컴퓨터가 꺼져 있습니다."}</b> ${hasU || (gate && !askU) ? (FRONT && FRONT.box ? "그래도 로그인됩니다 (긴급 모드). 저장해 둔 내 견적이 보이고, 새로 저장한 견적은 바깥 보관함에 두었다가 회사 컴퓨터가 켜지면 저절로 올라갑니다." : "그래도 로그인됩니다. 저장해 둔 내 견적이 보이고, 새로 쓴 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 열어야 올라갑니다.") : "이 기기에서 처음이면 <b>내 전용 주소</b>가 있어야 로그인됩니다 — 관리자에게 받은 글에 있는 주소입니다."}</p>` : ""}
       <label style="${lb}">아이디<input id="flId" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(v0.id || w.login || "")}" style="${inp}"></label>
       <label style="${lb};margin-top:12px">비밀번호 (숫자 6자리)<input id="flPw" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" value="${esc(v0.pw || "")}" style="${inp}"></label>${askU ? `
       <label style="${lb};margin-top:12px">내 전용 주소 <small style="font-weight:500;color:#5c6661">(받은 주소를 그대로 붙여 넣으세요)</small><input id="flU" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://…/#u=…" value="${esc(v0.u || "")}" style="${inp};font-size:1em"></label>` : ""}
@@ -6748,6 +6750,9 @@ const srvU = p => (SRV && SRV.base || "") + p;      // (v81) 항상 열리는 �
 const srvMine = () => !SRV ? null : SRV.down ? (SRV.front && Array.isArray(SRV.mirList) ? SRV.mirList : keepList()) : SRV.me ? SRV.list : null;   // 회사에 보관된 내 견적 목록 — 꺼져 있을 때는 깃허브에서 받은 사본(항상 열리는 주소) 또는 이 기기에 받아 둔 사본
 const srvMeId = () => SRV && SRV.me ? SRV.me.id : pendWho();
 async function srv(method, path, body) {
+  if (method === "GET" && path === "/api/est") { if (srv.estP) return srv.estP; const p = srv.estP = srv2(method, path, body).finally(() => { if (srv.estP === p) srv.estP = null }); return p }   // (v115) 견적 목록은 한 번에 하나만 — 여럿이 같이 부르면 같은 대답을 나눠 쓴다(느린 회사 컴퓨터에 몰리지 않게)
+  return srv2(method, path, body) }
+async function srv2(method, path, body) {
   if (SRV.down && method === "GET") { const m = path.match(/^\/api\/est\/[^/]+\/([^/]+)$/);   // 꺼져 있을 때 ‘열기’는 사본에서
     if (m) { if (SRV.front && Array.isArray(SRV.mirList) && SRV.mirList.some(x => x.id === m[1])) { try { return await mirGet(m[1]) } catch (e) { } } const k = await keepGet(m[1]); if (k) return k } }
   const h = srvHead();
@@ -6758,7 +6763,16 @@ async function srv(method, path, body) {
   catch (e) { if (e && e.name === "AbortError") { const x = new Error("회사 컴퓨터가 제때 대답하지 않았습니다"); x.timeout = true; throw x } throw e }
   finally { clearTimeout(tm) }
 }
-const srvWait = (method, path) => /^\/api\/(update|adm\/patch)/.test(path) ? 300000 : method === "GET" || method === "DELETE" ? 30000 : 60000;
+/* (v115) 꺼짐을 5~6초 안에 알아챈다 — 사용자(2026-12-01): “회사pc가 꺼져 있을때 … 저장도 바로 안되고 작업이 안된다고” · “작업은 긴급으로 돌아가고 회사 pc켜지면 거기에 업데이트”.
+   회사 주소가 대답 없이 매달리면(꺼진 PC 앞의 터널) 전에는 연결 확인 · 저장 전 목록이 30초씩 기다렸다. 가벼운 요청(내 정보 · 핑)은 6초로 끊고 ‘꺼짐’으로 다룬다.
+   견적 목록(GET /api/est)은 견적이 쌓이거나 외장 하드가 깨어나는 중 · 폰 망에서 늦을 수 있어 전처럼 30초 — 목록이 늦어도 ‘꺼짐’으로 보지 않는다(꺼짐 판단은 핑 · 내 정보로만).
+   견적 하나를 받거나 올리는 요청(큰 그림)은 그대로 30 · 60초 — 그 앞의 가벼운 확인이 먼저 꺼짐을 알아챈다. */
+const SRV_QUICK = 6000;
+const srvWait = (method, path) => /^\/api\/(update|adm\/patch)/.test(path) ? 300000 : method === "GET" && /^\/api\/(me|ping)$/.test(path) ? SRV_QUICK : method === "GET" || method === "DELETE" ? 30000 : 60000;
+async function srvPing(ms) {                         // (v115) 회사 컴퓨터가 대답하는가 (가벼운 확인 · 기본 5초) → 응답 json · 대답 없음/오류면 오류를 던진다 (status 없음 = 꺼짐)
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 5000);
+  try { const r = await fetch(srvU("/api/ping"), { cache: "no-store", signal: ac.signal }); if (!r.ok) { const e = new Error("ping " + r.status); if (r.status < 500) e.status = r.status; throw e } let j = null; try { j = await r.json() } catch (x) { } return j || {} }
+  finally { clearTimeout(tm) } }
 async function srv1(method, path, body, h, ac) {
   const r = await fetch(srvU(path), { method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ac ? ac.signal : undefined });
   if (r.status === 401 && ADM_OUT && SRV.me) { SRV.me = null; srvChip(); if ($("#view-saved") && !$("#view-saved").hidden) setTimeout(renderSrv, 0) }   // (v69) 밖 관리자: 로그인이 풀렸으면(12시간 지남 · 다른 곳에서 잠금 · 기기 지움) 화면 위 표시를 ‘다시 들어가기’로 바꾼다
@@ -6825,7 +6839,12 @@ function seqSeen(X) {                                 // 이 견적에 대해 �
   return out.sort((a, b) => a[0] - b[0]).slice(-20) }
 function boxPut(X) {                                  // 한 번에 하나씩 차례로 올린다 (부른 때의 내용으로)
   if (!boxOn() || !X || !X.id) return Promise.resolve(null); const Y = deep(X); Y._boxSeq = seqFor(X); Y._boxStem = myStem();   // 번호는 부른 때 바로 정한다 (차례를 기다리는 사이 새 저장이 와도 옛 판이 새 번호를 받지 않게)
-  return boxPut.q = (boxPut.q || Promise.resolve()).then(() => boxPut1(Y)).catch(() => null) }
+  const p = boxPut.q = (boxPut.q || Promise.resolve()).then(() => boxPut1(Y)).catch(() => null), W = boxPut.w || (boxPut.w = {});   // (v115) 견적마다 올리는 중인 것 — 안내는 그 결과를 기다린다(upTell)
+  W[X.id] = p; p.then(() => { if (W[X.id] === p) delete W[X.id] }); return p }
+async function upTell(r, w, id) {                     // (v115) 저장 안내를 한 번만: 그 견적을 보관함에 올리는 중이면 결과를 기다린다 (1초까지 · 넘으면 ‘올리는 중…’ 뒤 결과)
+  id = id || E.id; const p = boxPut.w && boxPut.w[id];
+  if (p) { const done = await Promise.race([p.then(() => 1), new Promise(ok => setTimeout(ok, 1000))]); if (!done) { toast(`긴급 모드로 ${w}하는 중… 바깥 보관함에 올리고 있습니다.`); await p } }
+  const m = upSay(r, w, id); if (m) toast(m) }
 async function boxPut1(X) {
   const S = frontSess() || {}, w = store.get("sido_srv_who", {}) || {}, login = String(w.login || "").replace(/\s+/g, "").toLowerCase();
   const sig = sigH(estSig(X)) + "|" + (X.savedAt || ""), old = boxOf(X.id);
@@ -6854,6 +6873,22 @@ async function boxPut1(X) {
 function boxUp() {                                    // 회사 컴퓨터가 켜져 있는가 (문지기가 대신 물어봐 준다 · 1분에 한 번까지) → SRV.boxUp = true | false | null
   if (!FRONT || !FRONT.box || !SRV || !SRV.down || Date.now() - (boxUp.t || 0) < 60000) return; boxUp.t = Date.now();
   fetch(FRONT.gate + "/up", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { const u = j && typeof j.up === "boolean" ? j.up : null; if (u !== SRV.boxUp) { SRV.boxUp = u; srvChip(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved() } }).catch(() => {}) }
+/* (v115) 꺼짐이 정해진 때와 그 뒤 30초마다(srvRetry): ‘올릴 견적’ 가운데 보관함에 없는 것을 올린다 — 알아채기 전에 저장한 것 · 보관함에 닿지 못했던 것.
+   같은 내용(sig)이 이미 올라가 있으면 건너뛰고(boxPut1), 다시 해도 안 되는 까닭(너무 큼 · 한도 · 로그인 확인 안 됨 · 시계)으로 못 올린 같은 내용은 되풀이하지 않는다(하루 조각 한도). */
+const BOX_RE = { gap: [30, 60, 120, 300, 600], day: 12 };   // (v115) 다시 올리기 간격(초) · 같은 내용을 하루에 다시 올리는 횟수
+async function boxResend() {
+  if (!boxOn() || !SRV.down || boxResend.busy) return; boxResend.busy = true;
+  try { const L = store.get("sido3_list", []) || [];
+    for (const id of pendIds()) { const x = L.find(y => y.id === id); if (!x) continue;
+      const b = boxOf(id), sig = sigH(estSig(x)) + "|" + (x.savedAt || "");
+      if (b && b.sig === sig && (b.st === "up" || b.why !== "net")) continue;
+      const RT = store.get("sido_box_retry", {}) || {}, day = new Date().toISOString().slice(0, 10); let rt = RT[id];
+      if (!rt || rt.sig !== sig) rt = { sig, n: 0, next: 0, day, dn: 0 }; if (rt.day !== day) { rt.day = day; rt.dn = 0 }
+      if (Date.now() < rt.next || rt.dn >= BOX_RE.day) continue;   // (v115) 같은 내용은 간격을 늘려 가며 · 하루 몇 번까지 (문지기의 하루 조각 한도를 갉아먹지 않게)
+      if (!SRV.down) break; const st = await boxPut(x);
+      if (st === "up") delete RT[id]; else { rt.dn++; rt.next = Date.now() + BOX_RE.gap[Math.min(rt.n, BOX_RE.gap.length - 1)] * 1000; rt.n++; RT[id] = rt }
+      const ks = Object.keys(RT); for (const k of ks.slice(0, Math.max(0, ks.length - 100))) delete RT[k]; store.set("sido_box_retry", RT) } }
+  catch (e) { } finally { boxResend.busy = false } }
 function boxSay() { return typeof SRV !== "undefined" && SRV && SRV.boxUp ? "회사 컴퓨터는 켜져 있습니다 · 몇 분 안에 올라갑니다" : "회사 컴퓨터가 켜지면 가져갑니다" }
 const boxCount = () => { const ids = pendIds(); let up = 0; for (const id of ids) { const v = boxOf(id); if (v && v.st === "up") up++ } return { up, local: ids.length - up } };
 function srvChip() {                                  // 화면 위 표시: 연결됨 · 회사 컴퓨터 꺼짐(이 기기에 저장 중) · 다시 로그인
@@ -6861,14 +6896,15 @@ function srvChip() {                                  // 화면 위 표시: 연�
   const down = !!(SRV.token && SRV.down), n = down ? pendIds().length : 0, w = SRV.me || (SRV.token ? store.get("sido_srv_who", {}) || {} : {});
   const who = SRV.me && SRV.me.role === "admin" ? "관리자" : w.name ? esc(w.name) + " 실장님" : "", lg = SRV.token && w.login ? ` (${esc(w.login)})` : "";   // (v65) 누가 로그인했는지 오른쪽 위에: ‘박재성 실장님 (sido100) 로그인 중’
   const bxm = down && FRONT && FRONT.box, dst = SRV.disk ? "회사 저장 디스크 응답 없음" : SRV.lna ? "이 브라우저가 회사 연결을 막음" : SRV.boxUp ? "회사 컴퓨터에 닿지 않음" : "회사 컴퓨터 꺼짐";   // (v105) 보관함을 쓰면 화면 위 표시는 짧게 — 풀이는 마우스를 올렸을 때(title)와 저장할 때의 안내 글로
-  const txt = bxm ? dst + (n ? (bc => (bc.up ? ` · 보관함에 올림 ${bc.up}건` : "") + (bc.local ? ` · 이 기기에만 ${bc.local}건` : ""))(boxCount()) : "") : down ? `${who ? who + " · " : ""}${dst} · 이 기기에 저장 중${n ? ` (올릴 견적 ${n}건)` : ""}` : SRV.me ? (SRV.token ? `<b>${who}</b>${lg} 로그인 중` : "회사 저장소 연결 · 관리자" + (ADM_OUT && SRV.me.dev ? ` (${esc(SRV.me.dev)})` : "")) : SRV.token ? "회사 저장소 연결 안 됨 · 눌러서 다시 로그인" : ADM_OUT ? "관리자 로그인이 풀림 · 눌러서 다시 들어가기" : "회사 저장소: 관리자 키 필요";
-  const at = bxm ? ` data-srvretry role="button" tabindex="0" style="cursor:pointer" title="${who ? who.replace(/<[^>]+>/g, "") + " · " : ""}보관함에 올린 견적은 ${SRV.boxUp ? "몇 분 안에 회사로 올라갑니다 (회사 컴퓨터는 켜져 있습니다)" : "회사 컴퓨터가 켜지면 가져갑니다"}. ‘이 기기에만’ 있는 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다. 누르면 지금 다시 연결해 봅니다"` : down ? ` data-srvretry role="button" tabindex="0" style="cursor:pointer" title="${SRV.disk ? "회사 컴퓨터는 켜져 있지만 저장 디스크(외장 하드)가 대답하지 않습니다. 디스크가 돌아오면" : "회사 컴퓨터가 켜지면"} 이 화면이 다시 연결되고, 그동안 이 기기에 저장한 견적도 회사 저장소에 올라갑니다 (이 기기에서 프로그램이 열려 있어야 합니다). 누르면 지금 다시 연결해 봅니다"` : SRV.me ? (SRV.token ? ' title="로그인돼 있습니다. 저장한 견적은 회사에도 보관됩니다"' : ' title="회사 저장소에 연결돼 있습니다. 저장한 견적은 회사 저장소에 올라갑니다"') : SRV.token ? ' data-srvout role="button" tabindex="0" style="cursor:pointer" title="누르면 로그인 화면으로 갑니다"' : ADM_OUT ? ' data-admre role="button" tabindex="0" style="cursor:pointer" title="들어온 지 12시간이 지났거나 다른 곳에서 잠갔습니다. 누르면 관리자 비밀번호를 다시 넣는 화면으로 갑니다 (쓰던 내용은 이 기기에 남아 있습니다)"' : "";
+  const chkIng = !down && !SRV.me && SRV.token && SRV.chk;   // (v115) 처음 연결을 확인하는 동안 — ‘눌러서 다시 로그인’은 서버가 401 로 답했을 때만
+  const txt = chkIng ? "회사 컴퓨터 확인 중…" : bxm ? dst + " · 긴급 모드" + (n ? (bc => (bc.up ? ` (보관함에 올림 ${bc.up}건)` : "") + (bc.local ? ` · 이 기기에만 ${bc.local}건` : ""))(boxCount()) : "") : down ? `${who ? who + " · " : ""}${dst} · 이 기기에 저장 중${n ? ` (올릴 견적 ${n}건)` : ""}` : SRV.me ? (SRV.token ? `<b>${who}</b>${lg} 로그인 중` : "회사 저장소 연결 · 관리자" + (ADM_OUT && SRV.me.dev ? ` (${esc(SRV.me.dev)})` : "")) : SRV.token ? "회사 저장소 연결 안 됨 · 눌러서 다시 로그인" : ADM_OUT ? "관리자 로그인이 풀림 · 눌러서 다시 들어가기" : "회사 저장소: 관리자 키 필요";
+  const at = chkIng ? ' title="회사 컴퓨터가 켜져 있는지 확인하고 있습니다 (몇 초). 꺼져 있으면 긴급 모드로 바뀌어 그대로 쓸 수 있습니다"' : bxm ? ` data-srvretry role="button" tabindex="0" style="cursor:pointer" title="${who ? who.replace(/<[^>]+>/g, "") + " · " : ""}보관함에 올린 견적은 ${SRV.boxUp ? "몇 분 안에 회사로 올라갑니다 (회사 컴퓨터는 켜져 있습니다)" : "회사 컴퓨터가 켜지면 가져갑니다"}. ‘이 기기에만’ 있는 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다. 누르면 지금 다시 연결해 봅니다"` : down ? ` data-srvretry role="button" tabindex="0" style="cursor:pointer" title="${SRV.disk ? "회사 컴퓨터는 켜져 있지만 저장 디스크(외장 하드)가 대답하지 않습니다. 디스크가 돌아오면" : "회사 컴퓨터가 켜지면"} 이 화면이 다시 연결되고, 그동안 이 기기에 저장한 견적도 회사 저장소에 올라갑니다 (이 기기에서 프로그램이 열려 있어야 합니다). 누르면 지금 다시 연결해 봅니다"` : SRV.me ? (SRV.token ? ' title="로그인돼 있습니다. 저장한 견적은 회사에도 보관됩니다"' : ' title="회사 저장소에 연결돼 있습니다. 저장한 견적은 회사 저장소에 올라갑니다"') : SRV.token ? ' data-srvout role="button" tabindex="0" style="cursor:pointer" title="누르면 로그인 화면으로 갑니다"' : ADM_OUT ? ' data-admre role="button" tabindex="0" style="cursor:pointer" title="들어온 지 12시간이 지났거나 다른 곳에서 잠갔습니다. 누르면 관리자 비밀번호를 다시 넣는 화면으로 갑니다 (쓰던 내용은 이 기기에 남아 있습니다)"' : "";
   document.querySelector(".topin").insertAdjacentHTML("beforeend", `<span class="chip ${SRV.me && !down ? "ok" : "warn"}" id="srvChip"${at}>${txt}</span>${(SRV.me && SRV.token && !down) || (SRV.front && down && SRV.token !== "0") ? '<span class="chip" id="srvOut" data-srvout role="button" tabindex="0" style="cursor:pointer" title="다른 아이디로 들어가거나, 여럿이 쓰는 컴퓨터에서 쓰고 난 뒤에 누르세요">로그아웃</span>' : SRV.me && ADM_OUT ? '<span class="chip" id="srvOut" data-admout role="button" tabindex="0" style="cursor:pointer" title="관리자 화면을 잠급니다. 다시 열려면 관리자 비밀번호를 넣어야 합니다. 자리를 비울 때 누르세요">잠그기</span>' : ""}`);
   const chk = SRV.token ? markIds(CLASH_K).length + markIds(FAIL_K).length : 0;   // (v104) 회사에 올라가지 않은 견적(겹침 · 거절) — 누르면 ‘저장된 견적’
   if (chk) document.querySelector(".topin").insertAdjacentHTML("beforeend", `<span class="chip warn" id="srvChk" data-act="savedgo" role="button" tabindex="0" style="cursor:pointer" title="회사에 올라가지 않은 견적입니다. ‘저장된 견적’에서 그 줄의 표시를 보고 열어서 확인해 주세요">확인할 견적 ${chk}건</span>`);
   if (!SRV.front && SRV.token && SRV.me && SRV.me.front && !$("#frontTip")) document.querySelector(".topin").insertAdjacentHTML("beforeend", `<a class="chip ok" id="frontTip" href="${esc(SRV.me.front + (SRV.me.off && !SRV.me.gate ? "#u=" + SRV.me.off : ""))}" target="_blank" rel="noopener" style="text-decoration:none" title="회사 컴퓨터가 꺼져 있어도 열리는 주소입니다. 아이디·비밀번호는 같고, 회사에 보관된 내 견적이 그대로 보입니다. 즐겨찾기를 이 주소로 바꿔 주세요">꺼져 있어도 열리는 새 주소 →</a>`);   // (v81)
 }
-function srvLost() { if (!SRV || !SRV.token || SRV.down) return; SRV.down = true; if (SRV.front) { mirLoad(); boxUp() } srvChip(); const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSrv() }   // 쓰는 중에 서버가 대답하지 않게 됐다
+function srvLost() { if (!SRV || !SRV.token || SRV.down) return; SRV.down = true; SRV.chk = false; if (SRV.front) { mirLoad(); boxUp(); setTimeout(boxResend, 300) } srvChip(); const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSrv() }   // 쓰는 중에 서버가 대답하지 않게 됐다
 function swKeep() {                                   // 이 기기에 화면 파일을 기억시켜 둔다 (연결될 때마다 새 판으로 갈아 둔다)
   try { if (swKeep.done || !SRV || !SRV.token || !HELP_BASE || !("serviceWorker" in navigator)) return; swKeep.done = true;
     navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then(reg => { if (reg && reg.active) reg.active.postMessage({ keep: HELP_BASE }) }).catch(() => { swKeep.done = false }) } catch (e) { } }
@@ -6876,31 +6912,34 @@ async function pendSync() {                           // 끊긴 동안 이 기�
   if (!SRV || !SRV.me || SRV.me.role !== "staff" || SRV.down || pendSync.busy) return; pendSync.busy = true;
   try { const ids = pendIds(); if (!ids.length) return; const L = store.get("sido3_list", []); let up = 0, clash = 0, fail = 0;
     for (const id of ids) { const x = L.find(y => y.id === id); if (!x) { srvMap(PEND_K, id, null); continue }
-      const r = await srvSave(false, "", x); if (r === true) up++; else if (r && r.clash) { clash++; srvMap(PEND_K, id, null) } else if (r && r.fail) { fail++; srvMap(PEND_K, id, null) } else break }   // 올리지 못하면(다시 끊김 · 로그인 풀림) 남겨 두고 다음에 · (v104) 겹침 · 거절은 ‘확인할 견적’ 표시로 남는다(srvSave)
+      const r = await srvSave(false, "", x); if (r === true) up++; else if (r && r.clash) { clash++; srvMap(PEND_K, id, null) } else if (r && r.fail) { fail++; srvMap(PEND_K, id, null) } else break }   // (v115) r.slow(목록이 늦음)도 여기서 멈추고 다음 차례에   // 올리지 못하면(다시 끊김 · 로그인 풀림) 남겨 두고 다음에 · (v104) 겹침 · 거절은 ‘확인할 견적’ 표시로 남는다(srvSave)
     if (up || clash || fail) toast((up ? `회사 컴퓨터에 다시 연결됐습니다. 그동안 이 기기에 저장한 견적 ${up}건을 회사에 올렸습니다.` : "회사 컴퓨터에 다시 연결됐습니다.") + (clash ? ` ${clash}건은 그 사이 다른 곳에서 고친 더 새 내용이 있어 올리지 않았습니다 — ‘저장된 견적’에 ‘겹침 · 확인 필요’로 남아 있으니, 열어서 ‘저장’을 누르면 어느 쪽을 남길지 고를 수 있습니다.` : "") + (fail ? ` ${fail}건은 회사가 받지 않아 이 기기에만 있습니다(‘저장된 견적’의 표시를 보세요).` : ""));
     SRV.list = null; srvChip(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved();
   } catch (e) { } finally { pendSync.busy = false }
 }
 async function srvRetry(byUser) {                     // 끊긴 회사 컴퓨터에 다시 연결해 본다 (30초마다 · 화면으로 돌아올 때 · 인터넷이 다시 잡힐 때 · 표시를 눌렀을 때)
   if (!SRV || !SRV.token || !SRV.down || srvRetry.busy) return; srvRetry.busy = true;
-  try { const r = await fetch(srvU("/api/ping"), { cache: "no-store" }); if (!r.ok) throw 0;
-    let j = null; try { j = await r.json() } catch (x) { }
+  try { const j = await srvPing(5000);                // (v115) 5초 제한 — 매달린 요청이 다시 보기를 멈추지 않게
     const bad = !!(j && j.srv >= 22 && j.disk && (j.disk.st === "err" || j.disk.st === "wait"));   // (v100) 회사 컴퓨터는 켜져 있는데 저장 디스크가 대답하지 않는 중 — 서버 22판부터는 디스크가 돌아오면 서버가 스스로 알아채 ok 로 바꾼다 (그 전 판은 누가 저장해 봐야 바뀌므로 그대로 연결해 본다)
     if (!!SRV.disk !== bad) { SRV.disk = bad; srvChip() }
     if (bad) throw 1;
     await srvConnect(); if (SRV.me && !pendIds().length) toast("회사 컴퓨터에 다시 연결됐습니다.") }
-  catch (e) { boxUp(); if (byUser) toast(SRV.disk ? "회사 컴퓨터의 저장 디스크가 아직 대답하지 않습니다. 돌아오면 저절로 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다." : SRV.lna ? "이 브라우저가 회사 컴퓨터로 가는 연결을 막고 있습니다. 화면의 ‘회사 주소로 열기’를 눌러 주세요." : "아직 회사 컴퓨터에 연결되지 않습니다. 이 화면을 열어 두면 켜졌을 때 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다.") }
+  catch (e) { boxUp(); boxResend(); if (byUser) toast(SRV.disk ? "회사 컴퓨터의 저장 디스크가 아직 대답하지 않습니다. 돌아오면 저절로 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다." : SRV.lna ? "이 브라우저가 회사 컴퓨터로 가는 연결을 막고 있습니다. 화면의 ‘회사 주소로 열기’를 눌러 주세요." : "아직 회사 컴퓨터에 연결되지 않습니다. 이 화면을 열어 두면 켜졌을 때 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다.") }
   finally { srvRetry.busy = false }
 }
 setInterval(() => { if (SRV && SRV.token && SRV.down && document.visibilityState !== "hidden") srvRetry() }, 30000);
 window.addEventListener("online", () => srvRetry());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") srvRetry() });
 document.addEventListener("click", ev0 => { if (ev0.target.closest && ev0.target.closest("[data-srvretry]")) srvRetry(true) });
-async function srvConnect() {
+async function srvConnect() {                         // (v115) 부르는 동안 SRV.chk = 확인 중(화면 위 ‘회사 컴퓨터 확인 중…’) · 저장은 이 확인이 끝나기를 기다린다(srvConnect.p · 6초까지)
   if (!SRV) return;
+  SRV.chk = !!SRV.token && !SRV.me && !SRV.down; if (SRV.chk) srvChip();
+  const p = srvConnect.p = srvConnect1().finally(() => { if (srvConnect.p === p) { srvConnect.p = null; if (SRV.chk) { SRV.chk = false; srvChip() } } });
+  return p }
+async function srvConnect1() {
   try { SRV.me = await srv("GET", "/api/me"); SRV.down = false; SRV.disk = false; SRV.lna = false; SRV.mirErr = ""; SRV.boxUp = null; if (SRV.front) frontKeep(SRV.me); if (SRV.me.role === "staff") store.set("sido_srv_who", { id: SRV.me.id, name: SRV.me.name, login: SRV.me.login || "" }); if (SRV.me.role === "staff" && !E.info.manager) { E.info.manager = SRV.me.name; save(); if ($("#info")) renderInfo() } }
   catch (e) { SRV.me = null; SRV.down = !!SRV.token && (!e.status || e.status >= 500); if (SRV.front && e.status === 401 && SRV.token !== "0") { frontAfter.exp = true; frontOut() }
-    if (SRV.front && SRV.down && !e.status && !e.timeout) await lnaCheck(); if (SRV.front && SRV.down) boxUp() }   // (v105) 회사 컴퓨터가 정말 꺼져 있는지 문지기에게 묻는다 · (v104) 대답이 아예 없었으면: 이 브라우저가 막은 것인지 본다 · 대답이 없거나 5xx = 회사 컴퓨터가 꺼져 있음 (401 = 로그인이 풀림)
+    if (SRV.front && SRV.down && !e.status && !e.timeout) await lnaCheck(); if (SRV.front && SRV.down) { boxUp(); SRV.chk = false; setTimeout(boxResend, 300) } }   // (v115) 꺼짐이 정해졌다 → 보관함에 못 올린 ‘올릴 견적’을 올린다   // (v105) 회사 컴퓨터가 정말 꺼져 있는지 문지기에게 묻는다 · (v104) 대답이 아예 없었으면: 이 브라우저가 막은 것인지 본다 · 대답이 없거나 5xx = 회사 컴퓨터가 꺼져 있음 (401 = 로그인이 풀림)
   if (SRV.me && SRV.me.ai && !KB_AI) { KB_AI = srvAi; try { helpDraw() } catch (e) { } }   // 서버에 AI 키가 있으면 회사 주소의 챗봇도 AI 로 답한다 (없으면 저장된 답만)
   if (ADM_OUT && location.search) { try { history.replaceState(null, "", "/admin/") } catch (e) { } }
   if (SRV.token && SRV.me && !SRV.front) { try { history.replaceState(null, "", "/") } catch (e) { } }   // 주소 칸에 로그인 열쇠가 남지 않게 한다 — 주소를 복사해 남에게 보내도 로그인까지 넘어가지 않는다. 새로 고치면 첫 화면이 이 기기에 남은 열쇠로 다시 들여보낸다
@@ -6953,13 +6992,29 @@ document.addEventListener("visibilitychange", () => {   // 다른 일을 하다 
   if (document.visibilityState !== "visible" || !SRV || !SRV.me || Date.now() - (srvNewer.t || 0) < 60000) return; srvNewer.t = Date.now(); SRV.list = null;
   srvNewer().then(() => { if ($("#view-saved") && !$("#view-saved").hidden) renderSrv() });
 });
+/* (v115) 켜져 있을 때 열어 둔 ‘저장된 견적’ 목록이 다른 기기에서 저장한 것을 따라온다 — 그 화면이 보이는 동안 45초마다 · 화면으로 돌아올 때(10초에 한 번까지).
+   글자를 치는 중이거나 찾기 칸에 글이 있으면 건드리지 않는다. 바뀐 것이 있을 때만 다시 그리고 스크롤 자리를 지킨다. */
+async function listLive() {
+  if (!SRV || !SRV.me || SRV.me.role !== "staff" || !SRV.token || SRV.down || listLive.busy) return;
+  const v = $("#view-saved"); if (!v || v.hidden || document.visibilityState === "hidden" || Date.now() - (listLive.t || 0) < 10000) return;
+  const q = $("#savedQ"), ae = document.activeElement; if ((q && q.value) || Date.now() - TYPE_T < 5000 || (ae && v.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) return;
+  listLive.busy = true; listLive.t = Date.now();
+  try { const L = await srv("GET", "/api/est"), k = a => JSON.stringify((a || []).map(s => [s.id, s.owner, s.savedAt, !!s.draft]));
+    if (Array.isArray(L) && k(L) !== k(SRV.list)) { const y = window.scrollY; SRV.list = L; renderSaved(); window.scrollTo(0, y) } }
+  catch (e) { if (!e.status) { try { await srvPing(5000) } catch (x) { if (!x.status) srvLost() } } } finally { listLive.busy = false } }   // (v115) 목록만 늦으면 조용히 다음 차례에
+setInterval(() => listLive(), 45000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") listLive() });
 async function srvSave(force, prevAt, X0) { const X = X0 || E;   // X0 = 올릴 견적 (임시저장하고 다른 견적으로 넘어갈 때는 그 사이 E 가 바뀌므로 잡아 둔 것을 쓴다)              // prevAt = 이 기기에서 이 견적을 바로 전에 저장한 때 (맞춘 기록이 없는 견적은 이것과 견준다)
   if (!SRV) return null;
+  if (!SRV.me && !SRV.down && SRV.token && srvConnect.p) { try { await srvConnect.p } catch (e) { } }   // (v115) 연결을 확인하는 중이면(6초까지) 끝나기를 기다린다 — 꺼짐이면 바로 긴급 모드(보관함)로, 켜짐이면 회사에 올린다
+  if (SRV.me && !SRV.down && SRV.token) { try { await srvPing(5000) } catch (e) { if (!e.status) { pendAdd(X); srvLost(); await boxPut(X); return false } } }   // (v115) 올리기 앞의 가벼운 확인(5초) — 꺼짐은 이것으로만 알아챈다
   if (!SRV.me || SRV.down) { pendAdd(X); if (SRV.down) await boxPut(X); return null }   // (v105) 꺼져 있으면 바깥 보관함에도 올린다 · (v64) 연결이 끊겨 있으면 이 기기에만 두고 ‘올릴 것’으로 적어 둔다 (관리자 화면은 적지 않는다 — pendAdd 가 실장 화면만 받는다)
   try {
     const own = srvOwnOf(X);
     if (!force) {                                    // 그 사이에 다른 곳에서 저장한 것이 있으면 덮어쓰지 않고 먼저 알린다
-      const cur = (await srv("GET", "/api/est")).find(x => x.id === X.id && x.owner === own);
+      let all; try { all = await srv("GET", "/api/est") } catch (e) { if (e.status && e.status < 500) throw e;   // (v115) 핑은 대답했는데 목록만 늦거나 끊겼다 — 꺼짐이 아니다: 이 기기에 두고 조금 뒤 다시 올린다
+        pendAdd(X); clearTimeout(srvSave.re); srvSave.re = setTimeout(pendSync, 30000); return { slow: true } }
+      const cur = all.find(x => x.id === X.id && x.owner === own);
       if (SRV.token && cur && cur.savedAt && X.savedAt && cur.savedAt === X.savedAt) { srvSynced(X.savedAt, X); keepPut(X); srvMap(PEND_K, X.id, null); SRV.list = null; srvChip(); return true }   // (v105) 바깥 보관함으로 이미 올라간 것(같은 저장 시각) — 겹침이 아니다 · 두 벌이 생기지 않게 다시 올리지 않는다
       const bx = SRV.token && cur ? boxOf(X.id) : null, mine = !!(SRV.token && cur && ((cur.stem && cur.stem === myStem() && Number.isInteger(cur.seq) && cur.seq <= seqFor(X, true)) ||(bx && bx.st === "up" && bx.a && bx.a === cur.savedAt)));   // (v105) 회사에 있는 것이 이 기기에서 이어 온 판(줄기가 같음 · 보관함에 맡겼던 것)이면 겹침이 아니다
       if (cur && cur.savedAt && !mine && cur.savedAt !== (srvMap("sido_srv_base", X.id) || prevAt || "")) { const who = cur.savedBy || ""; if (X.id === E.id) srvNewerChip(); if (SRV.token) { srvMap(CLASH_K, X.id, { who: pendWho(), at: cur.savedAt, by: who }); srvChip() } return { clash: true, at: cur.savedAt, who } }   // (v104) 겹친 견적은 ‘확인할 견적’으로 남긴다 — 조용히 사라지지 않게
@@ -6981,10 +7036,11 @@ function srvAuthLost() {                              // (v104) 저장하다 로
   const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved() }
 function upSay(r, w, id) {                            // (v104) 회사에 올렸는지 사실대로 — w = "저장" · "임시저장". true 는 부르는 쪽이 따로 말한다
   if (r && r.auth) return `이 기기에 ${w}했습니다. 로그인이 풀려 회사에는 아직 올라가지 않았습니다 · 다시 로그인하면 올라갑니다.`;
+  if (r && r.slow) return `이 기기에 ${w}했습니다. 회사 컴퓨터의 대답이 늦어 조금 뒤 저절로 올립니다 (이 화면을 열어 두세요).`;   // (v115)
   if (r && r.fail) return `회사에 올라가지 않았습니다 · 이 기기에만 있습니다 (${r.why}). 관리자에게 알려 주세요.`;
   if (srvMap(PEND_K, id || E.id)) { const bx = boxOf(id || E.id);
     if (SRV && SRV.token && !SRV.front && !SRV.me && !SRV.down) return `이 기기에 ${w}했습니다. 로그인이 풀려 회사에는 아직 올라가지 않았습니다 · 다시 로그인하면 올라갑니다.`;   // (v105) 회사 주소에서 로그인이 풀린 뒤의 저장 — 까닭을 바로 말한다
-    if (bx && bx.st === "up") return `이 기기에 ${w}했고 바깥 보관함에 올렸습니다 · ${boxSay()}.`;   // (v105)
+    if (bx && bx.st === "up") return `긴급 모드로 ${w}했습니다 — 이 기기와 바깥 보관함에 있습니다 · ${SRV && SRV.boxUp ? "회사 컴퓨터는 켜져 있어 몇 분 안에 저절로 올라갑니다" : "회사 컴퓨터가 켜지면 저절로 올라갑니다"}.`;   // (v105) · (v115) 사용자의 말 ‘긴급’
     if (bx && bx.st === "local") return `이 기기에만 ${w}했습니다 (${BOX_WHY[bx.why] || "보관함에 못 올림"}) · 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다.`;
     return "이 견적은 아직 이 기기에만 있습니다 · 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다." }
   return r === false ? `이 기기에는 ${w}했지만 회사 저장소에는 올리지 못했습니다. 연결을 확인하세요.` : "" }
@@ -7168,7 +7224,9 @@ function renderSrv() {                               // ‘저장된 견적’ �
   const adm = SRV.me.role === "admin";
   if (!SRV.list) { box.innerHTML = adm ? '<p class="note">회사 저장소 목록을 불러오는 중…</p>' : ""; if (!adm) tail.innerHTML = "";
     if (!SRV.listBusy) { SRV.listBusy = true; srv("GET", "/api/est").then(L => { SRV.listBusy = false; SRV.list = Array.isArray(L) ? L : []; if (!adm && $("#view-saved") && !$("#view-saved").hidden) renderSaved(); else renderSrv() })
-      .catch(e => { SRV.listBusy = false; if (ADM_OUT && !SRV.me) { renderSrv(); return } box.innerHTML = `<p class="note down">${esc(adm ? e.message : "회사에 보관된 견적을 불러오지 못했습니다. 아래는 이 기기에 있는 견적입니다.")}</p>` }) }
+      .catch(e => { SRV.listBusy = false; if (ADM_OUT && !SRV.me) { renderSrv(); return }
+        if (!adm && !e.status) { box.innerHTML = '<p class="note">회사에 보관된 내 견적을 불러오는 중… (회사 컴퓨터의 대답이 늦습니다 · 아래는 이 기기에 있는 견적)</p>'; clearTimeout(renderSrv.re); renderSrv.re = setTimeout(() => { if ($("#view-saved") && !$("#view-saved").hidden && SRV.me && !SRV.down) renderSrv() }, 30000); return }   // (v115) 목록만 늦다 — 꺼짐이 아니다
+        box.innerHTML = `<p class="note down">${esc(adm ? e.message : "회사에 보관된 견적을 불러오지 못했습니다. 아래는 이 기기에 있는 견적입니다.")}</p>` }) }
     return }
   if (!adm) {                                        // 실장: ‘회사 저장소’ 칸을 따로 두지 않는다 — 내 견적은 아래 ‘저장된 견적’ 한 목록에 합쳐져 있다. 목록 아래에 ‘고객에게 보낸 견적’만 둔다
     box.innerHTML = myLinkHtml(); tail.innerHTML = sentHtml(); sentFilter(); if (SRV.sentOpen && !SRV.sent && !SRV.sentErr) sentLoad(); return }
