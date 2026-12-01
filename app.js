@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-12-01.116"
+const APP_VER = "2026-12-01.117"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -6620,9 +6620,9 @@ function frontAfter() {                               // 연결해 본 뒤: 로�
   const has = SRV.token !== "0", cur = $("#frontLogin");
   if (SRV.down) {
     if (has && tokDead(SRV.token)) { const c = offCode(); frontOut(); offCode(c); frontLogin("down", "로그인한 지 30일이 지났습니다. 다시 로그인해 주세요."); return }   // 꺼져 있어도 기한은 지킨다 (전용 코드는 이 창에 남겨 둬서 바로 다시 로그인할 수 있다)
-    if (has) { frontHide(); mirLoad(); return }
+    if (has) { frontHide(); mirLoad(); boxMine(true); return }
     if (!cur || cur.dataset.mode !== "down") frontLogin("down"); return }
-  const exp = frontAfter.exp; frontAfter.exp = false; if (exp || !cur || cur.dataset.mode !== "up") frontLogin(exp ? "expired" : "");
+  const exp = frontAfter.exp, blk = frontAfter.blk; frontAfter.exp = false; frontAfter.blk = false; if (exp || blk || !cur || cur.dataset.mode !== "up") frontLogin(exp ? "expired" : "", blk ? "이 아이디는 사용 중지되었습니다 · 관리자에게 문의하세요." : undefined);
 }
 const OFF_IT = 200000;                                // PBKDF2 횟수 — 서버(sido_server.py 의 OFF_IT)와 같아야 한다
 const tokDead = t => { const m = /^s\d+x([0-9a-f]+)x/.exec(t || ""); return !!m && parseInt(m[1], 16) * 1000 < Date.now() };   // 로그인 열쇠의 기한이 지났는가 — 꺼져 있을 때는 서버가 알려 주지 못하므로 화면이 본다
@@ -6652,7 +6652,7 @@ async function gateLogin(id, code) {                  // → { off } · { err: "
 const OFF_SAY = { nocode: "회사 컴퓨터가 꺼져 있어, 지금은 ‘내 전용 주소’가 있어야 로그인됩니다. 관리자에게 받은 주소를 아래 칸에 붙여 넣어 주세요.", nofile: "전용 주소가 맞지 않거나 바뀌었습니다(사용이 중지된 아이디여도 이렇게 나옵니다). 비밀번호를 새로 받았다면 주소도 새로 받아야 합니다 — 관리자에게 받은 가장 최근 주소를 넣어 주세요.", bad: "아이디 또는 비밀번호가 맞지 않습니다.", net: "인터넷 연결을 확인한 뒤 다시 눌러 주세요." };
 function frontOffIn() {                               // 꺼져 있을 때 로그인됐다: 화면을 로그인한 상태로 맞추고 내 견적의 사본을 받는다
   frontHide(); const w = store.get("sido_srv_who", {}) || {}; if (w.name && !E.info.manager) { E.info.manager = w.name; save(); if ($("#info")) renderInfo() }
-  srvChip(); const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved(); mirLoad();
+  srvChip(); const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved(); mirLoad(); boxMine(true);
   toast(`${w.name ? w.name + " 실장님, " : ""}로그인했습니다. ${SRV.lna ? "회사 컴퓨터에 연결하지 못해" : "회사 컴퓨터가 꺼져 있어"} 저장해 둔 견적은 사본으로 보여 드립니다. ${FRONT && FRONT.box ? "긴급 모드로 씁니다 — 여기서 저장한 견적은 이 기기와 바깥 보관함에 두었다가 회사 컴퓨터가 켜지면 저절로 올라갑니다." : "여기서 쓴 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 열어야 올라갑니다."}`) }   // (v115) 긴급 모드 글과 맞춤
 async function frontDoLogin(id, code, keep) {         // → "" 됨 · "bad" · "wait:분" · "blocked" · "down"
   let r, j = {}; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), SRV_QUICK);   // (v115) 6초 안에 대답이 없으면 꺼짐 — 꺼졌을 때의 로그인(문지기)으로 넘어간다
@@ -6798,7 +6798,7 @@ function pendAdd(X) { if (!SRV || !SRV.token || SRV.token === "0" || !X || !X.id
 const BOX_K = "sido_box", BOX_PART = 1048576, BOX_MAX = 8388608;   // { 견적 번호: { st "up" 올림 | "local" 못 올림, why, sig, a 저장 시각, who } } · 조각 1MiB · 견적 하나 8MiB (문지기 keeper.js 의 BOX 와 같다)
 const boxOn = () => !!(FRONT && FRONT.box && SRV && SRV.front && SRV.token && SRV.token !== "0" && window.crypto && crypto.subtle && (frontSess() || {}).off && ((frontSess() || {}).mir || {}).key);
 const boxOf = id => { const v = srvMap(BOX_K, id); return v && (!v.who || v.who === pendWho() || pendWho() === "?") ? v : null };
-const BOX_WHY = { big: "너무 큼", quota: "보관함 한도", net: "보관함에 닿지 않음", proof: "로그인 확인 안 됨", clock: "기기 시계가 맞지 않음" };
+const BOX_WHY = { big: "너무 큼", quota: "보관함 한도", net: "보관함에 닿지 않음", proof: "로그인 확인 안 됨", clock: "기기 시계가 맞지 않음", over: "다른 기기에서 고친 것과 겹침" };
 const hexOf = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 /* (v105) 줄기 표시 + 저장 번호.
    줄기(k) = 이 기기(+ 아이디)마다 한 번 만든 무작위 글자. 저장 번호(c) = 그 줄기 하나에 하나뿐인, 저장할 때마다 1씩 늘어나는 번호(견적마다 따로 세지 않는다 → 버릴 기록이 없다).
@@ -6847,40 +6847,147 @@ async function upTell(r, w, id) {                     // (v115) 저장 안내를
   const m = upSay(r, w, id); if (m) toast(m) }
 async function boxPut1(X) {
   const S = frontSess() || {}, w = store.get("sido_srv_who", {}) || {}, login = String(w.login || "").replace(/\s+/g, "").toLowerCase();
-  const sig = sigH(estSig(X)) + "|" + (X.savedAt || ""), old = boxOf(X.id);
+  const X0 = { ...X }; delete X0._boxSeq; delete X0._boxStem;   // (v116) 내용 표시는 이 기기 목록의 견적과 같은 모양으로 (줄기 · 번호 표시는 빼고) — 다시 올리기 · 다른 기기가 이어 고쳤는지 알아볼 때 견준다
+  const sig = boxSig(X0), old = boxOf(X.id);
   if (old && old.st === "up" && old.sig === sig) return "up";   // 내용 · 저장 시각이 같으면 다시 올리지 않는다
-  const mark = (st, why) => { srvMap(BOX_K, X.id, { st, why: why || "", sig, a: X.savedAt || "", who: pendWho() }); srvChip(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved(); return st };
+  const myK = X._boxStem || myStem(), myC = String(X._boxSeq || seqFor(X, true) || "");
+  const mark = (st, why, more) => { srvMap(BOX_K, X.id, Object.assign({ st, why: why || "", sig, a: X.savedAt || "", who: pendWho(), k: myK, c: myC }, more || {})); if (st === "up") { srvMap("sido_box_over", X.id, null); setTimeout(() => boxMine(true), 150) } srvChip(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved(); return st };   // (v116) k · c = 이 기기가 올린 칸 (다른 기기가 이것을 바탕으로 고쳤는지 알아본다)
   if (!login) return mark("local", "proof");
   try {
+    const V = await boxVer(), ovr = V >= 2 ? srvMap("sido_box_over", X.id) : null, ov = ovr && ovr.k && ovr.k !== myK ? ovr.k + ":" + ovr.c : "";   // (v116) 다른 기기가 올린 것을 열어 고쳤으면 그 칸을 바탕으로 했다고 알린다(ov) — 문지기는 바탕 없이 남의 칸을 덮어쓰지 않는다
     const body = { ...X, savedBy: w.name || X.savedBy || "" }; delete body._owner; delete body._boxSeq; delete body._boxStem;
     const key = await crypto.subtle.importKey("raw", b64u8(S.mir.key), "AES-GCM", false, ["encrypt"]), iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode("sido-box|" + login + "|" + X.id) }, key, new TextEncoder().encode(JSON.stringify(body))));
     const blob = new Uint8Array(15 + ct.length); blob.set([83, 66, 49]); blob.set(iv, 3); blob.set(ct, 15);   // "SB1" + nonce 12 + 암호문 (서버 box_open 과 같다)
     if (blob.length > BOX_MAX) return mark("local", "big");
-    const z = blob.length, n = Math.ceil(z / BOX_PART), v = [...crypto.getRandomValues(new Uint8Array(8))].map(b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join(""), b = srvMap("sido_srv_base", X.id) || "";
+    const z = blob.length, n = Math.ceil(z / BOX_PART), v = [...crypto.getRandomValues(new Uint8Array(8))].map(b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join(""), b = ov ? (ovr.b || "") : (srvMap("sido_srv_base", X.id) || "");   // (v116) 바탕으로 한 칸의 base 를 이어 받는다 → 회사 서버가 ‘이어 고친 것’으로 보고 하나로 넣는다
+    const m = V >= 2 ? await boxSum(body, login, key) : "";
     const hk = await crypto.subtle.importKey("raw", new TextEncoder().encode("sido-box-v1|" + S.off), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     for (let i = 0; i < n; i++) { const part = blob.slice(i * BOX_PART, Math.min(z, (i + 1) * BOX_PART)), h = hexOf(await crypto.subtle.digest("SHA-256", part));
       let r, j = {};
-      for (let k = 0; k < 2; k++) { const t = Math.floor(Date.now() / 1000) + (boxPut1.skew || 0), o = { l: login, e: X.id, v, i, n, z, h, a: X.savedAt || "", b, k: X._boxStem || myStem(), c: String(X._boxSeq || seqFor(X)), t };
-        const s = hexOf(await crypto.subtle.sign("HMAC", hk, new TextEncoder().encode(["put", o.l, o.e, o.v, o.i, o.n, o.z, o.h, o.a, o.b, o.k, o.c, o.t].join("|"))));   // 문지기 keeper.js 의 boxMsg 와 같다 (k = 이 기기의 줄기 표시)
+      for (let k = 0; k < 2; k++) { const t = Math.floor(Date.now() / 1000) + (boxPut1.skew || 0), o = Object.assign({ l: login, e: X.id, v, i, n, z, h, a: X.savedAt || "", b, k: X._boxStem || myStem(), c: String(X._boxSeq || seqFor(X)), t }, V >= 2 ? { w: "2", ov, m } : {});
+        const s = hexOf(await crypto.subtle.sign("HMAC", hk, new TextEncoder().encode((V >= 2 ? ["put2", o.l, o.e, o.v, o.i, o.n, o.z, o.h, o.a, o.b, o.k, o.c, o.t, o.ov, o.m] : ["put", o.l, o.e, o.v, o.i, o.n, o.z, o.h, o.a, o.b, o.k, o.c, o.t]).join("|"))));   // 문지기 keeper.js 의 boxMsg 와 같다 (k = 이 기기의 줄기 표시 · (v116) put2 = 바탕 · 요약도)
         const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000);
         try { r = await fetch(FRONT.gate + "/box/put?" + new URLSearchParams({ ...o, s }).toString(), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: part, signal: ac.signal, cache: "no-store" }); j = await r.json().catch(() => ({})) } finally { clearTimeout(tm) }
         if (r.status === 409 && j.error === "clock" && +j.now) { boxPut1.skew = +j.now - Math.floor(Date.now() / 1000); continue } break }   // 기기 시계가 많이 다르면 문지기 시각에 맞춰 한 번 더
       if (r.ok && j.done) break;
+      if (r.status === 409 && j.error === "over") return mark("clash", "over", { ok: j.k || "", oc: j.c || "", oa: j.a || "" });   // (v116) 다른 기기가 그 사이 고쳐 올렸다 — 덮어쓰지 않는다 (이 기기에는 그대로 남는다)
       if (!r.ok) return mark("local", r.status === 413 ? "big" : r.status === 429 ? "quota" : r.status === 401 ? "proof" : r.status === 409 ? "clock" : "net") }
     return mark("up");
   } catch (e) { return mark("local", "net") } }
+/* (v116) 꺼진 동안 같은 실장의 다른 기기가 바깥 보관함의 내 견적을 받아 이어 쓴다 — 사용자(2026-12-01): “컴퓨터로 하고 노트북으로 하고 폰으로 했을때도 … 작업이 안된다고” ·
+   “작업은 긴급으로 돌아가고 회사 pc켜지면 거기에 업데이트 해달라고 했잖아 회사 pc가 꺼져 있더라도”.
+   · 목록: 문지기의 /box/mine (내 것만 · 증명 = 전용 코드 HMAC) → 항목마다 잠근 요약(m)을 보관본 열쇠로 풀어 ‘저장된 견적’ 한 목록에 합친다(SRV.boxList).
+   · 열기: /box/take 로 조각을 받아 풀고 이 기기에 둔다. 그 칸(줄기 k · 번호 c · base b)을 sido_box_over 에 적어 두고, 고쳐 올릴 때 ov 로 알린다.
+   · 다른 기기가 내 칸을 바탕으로 더 새로 올렸고(ov = 내 k:c) 이 기기에서 그 뒤에 고친 것이 없으면, 이 기기의 ‘올릴 견적’ 표시를 거둔다 — 켜진 뒤 옛 내용을 올리지 않게.
+   · 문지기가 옛 판(box:2 없음)이거나 닿지 않으면 아무것도 하지 않는다(v115 와 같다). */
+const b64url = u => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = s => b64u8(String(s || "").replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s || "").length + 3) % 4));
+const boxLogin = () => String((store.get("sido_srv_who", {}) || {}).login || "").replace(/\s+/g, "").toLowerCase();
+async function boxHmac(off, msg) { const hk = await crypto.subtle.importKey("raw", new TextEncoder().encode("sido-box-v1|" + off), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return hexOf(await crypto.subtle.sign("HMAC", hk, new TextEncoder().encode(msg))) }
+async function boxVer() {                             // 문지기가 실장 화면 읽기(box:2)를 하는가 → 2 | 1 (닿지 않으면 1 · 다음에 다시 묻는다)
+  if (boxVer.v) return boxVer.v; if (boxVer.p) return boxVer.p;
+  boxVer.p = (async () => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000);
+    try { const r = await fetch(FRONT.gate + "/ping", { cache: "no-store", signal: ac.signal }), j = r.ok ? await r.json() : null; return boxVer.v = j && +j.box >= 2 ? 2 : 1 } catch (e) { return 1 } finally { clearTimeout(tm); boxVer.p = null } })();
+  return boxVer.p }
+async function boxSum(X, login, key) {               // 목록에 보일 작은 요약 — 보관본 열쇠로 잠가 맡긴다 (문지기는 풀 수 없다)
+  const f = X.info || {}, cut = (s, n) => String(s == null ? "" : s).slice(0, n);
+  const o = { client: cut(f.client, 60), site: cut(f.site, 80), region: cut(f.region, 30), kind: cut(f.kind, 20), ver: +f.ver || 1, manager: cut(f.manager, 20), total: +X.total || 0, py: +X.py || 0, savedAt: cut(X.savedAt, 40), draft: !!X.draft, by: cut(X.savedBy, 20) };
+  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode("sido-box-sum|" + login + "|" + X.id) }, key, new TextEncoder().encode(JSON.stringify(o))));
+  const u = new Uint8Array(15 + ct.length); u.set([83, 83, 49]); u.set(iv, 3); u.set(ct, 15); const s = b64url(u); return s.length <= 2800 ? s : "" }
+async function boxSumOpen(m, login, e, key) { try { const u = unb64url(m); if (u.length < 32 || u[0] !== 83 || u[1] !== 83 || u[2] !== 49) return null;
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(3, 15), additionalData: new TextEncoder().encode("sido-box-sum|" + login + "|" + e) }, key, u.slice(15)))) } catch (x) { return null } }
+async function boxFetch(op, q, ms) {                 // 문지기의 실장 읽기 (시계가 다르면 한 번 더) → Response
+  const S = frontSess() || {}, login = boxLogin(); let r, j = {};
+  for (let k = 0; k < 2; k++) { const t = Math.floor(Date.now() / 1000) + (boxPut1.skew || 0), o = Object.assign({ l: login, t }, q);
+    const s = await boxHmac(S.off, (op === "mine" ? ["mine", o.l, o.t] : ["take", o.l, o.e, o.v, o.i, o.t]).join("|")), ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 8000);
+    try { r = await fetch(FRONT.gate + "/box/" + op + "?" + new URLSearchParams({ ...o, s }).toString(), { method: "POST", cache: "no-store", signal: ac.signal }) } finally { clearTimeout(tm) }
+    if (r.status === 409) { j = await r.clone().json().catch(() => ({})); if (j.error === "clock" && +j.now) { boxPut1.skew = +j.now - Math.floor(Date.now() / 1000); continue } } break }
+  return r }
+async function boxMine(force) {                      // 긴급 모드(꺼짐)에서: 바깥 보관함의 내 목록을 받아 ‘저장된 견적’에 합친다
+  if (!boxOn() || !SRV.down || boxMine.busy || Date.now() < (boxMine.hold || 0) || (!force && Date.now() - (boxMine.t || 0) < 25000)) return;   // 저절로는 25초에 한 번까지 (30초 다시 보기 · 45초 목록 · 화면으로 돌아올 때) — 하루 읽기 한도 안에서
+  boxMine.busy = true; boxMine.t = Date.now();
+  try { if ((await boxVer()) < 2) return; const S = frontSess() || {}, login = boxLogin(); if (!login || !S.off || !S.mir) return;
+    const r = await boxFetch("mine", {}); if (r.status === 429) { boxMine.hold = Date.now() + 300000; return } if (!r.ok) return;   // 읽기 한도에 닿았으면 5분 쉰다
+    const j = await r.json().catch(() => null); if (!j || !Array.isArray(j.items) || !SRV.down) return;
+    const key = await crypto.subtle.importKey("raw", b64u8(S.mir.key), "AES-GCM", false, ["decrypt"]), L = [];
+    for (const it of j.items) { if (!/^[A-Za-z0-9_\-]{1,64}$/.test(it.e || "")) continue; it.sum = it.m ? await boxSumOpen(it.m, login, it.e, key) : null; L.push(it) }
+    const sg = JSON.stringify(L.map(x => [x.e, x.v])), ch = sg !== boxMine.sig || !SRV.boxList; boxMine.sig = sg; SRV.boxList = L;
+    if (boxSuper(L) || ch) boxShow(); boxNewerCheck() }
+  catch (e) { } finally { boxMine.busy = false } }
+function boxSuper(L) {                               // 다른 기기가 내 칸을 바탕으로 더 새로 올렸고 여기서 그 뒤에 고친 것이 없으면: 이 기기의 ‘올릴 견적’ 표시를 거둔다
+  const me = myStem(), list = store.get("sido3_list", []) || []; let n = 0;
+  for (const it of L) { if (!it.k || it.k === me || !it.ov) continue; const mk = boxOf(it.e); if (!mk || mk.st !== "up" || !mk.k || it.ov !== mk.k + ":" + mk.c) continue;
+    const x = list.find(y => y.id === it.e); if (!x || boxSig(x) !== mk.sig || (E.id === it.e && estSig(E) !== estSig(x))) continue;
+    srvMap(PEND_K, it.e, null); srvMap(BOX_K, it.e, null); n++ }
+  return n }
+function boxShow() {                                 // 목록이 바뀌었다 — 글자를 치는 중이거나 찾는 중이면 건드리지 않는다 · 스크롤 자리 유지
+  srvChip(); const v = $("#view-saved"); if (!v || v.hidden) return; const q = $("#savedQ"), ae = document.activeElement;
+  if ((q && q.value) || v.querySelector("[data-armed]") || Date.now() - TYPE_T < 5000 || (ae && v.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) return;
+  const y = window.scrollY; renderSaved(); window.scrollTo(0, y) }
+async function boxTake(it) {                         // 조각을 받아 풀어 견적으로 → 견적 (실패하면 why 가 붙은 오류)
+  const S = frontSess() || {}, login = boxLogin(), parts = [], bad = w => { const x = new Error(w); x.why = w; return x };
+  for (let i = 0; i < it.n; i++) { let r; try { r = await boxFetch("take", { e: it.e, v: it.v, i }, 30000) } catch (e) { throw bad("인터넷 연결을 확인해 주세요") }
+    if (r.status === 404) { boxMine(true); throw bad("다른 기기에서 그 사이 새로 저장했습니다 — 목록을 새로 받았으니 다시 눌러 주세요") }
+    if (r.status === 429) throw bad("잠시 많이 받았습니다 — 몇 분 뒤에 다시 눌러 주세요");
+    if (!r.ok) throw bad(r.status === 401 ? "로그인 확인이 안 됩니다 — 다시 로그인해 주세요" : "받지 못했습니다");
+    parts.push(new Uint8Array(await r.arrayBuffer())) }
+  const z = parts.reduce((a, b) => a + b.length, 0), u = new Uint8Array(z); let o = 0; for (const p of parts) { u.set(p, o); o += p.length }
+  const broken = () => { const x = new Error("broken"); x.say = "받은 내용이 깨졌습니다. 다시 눌러 다시 받아 보세요."; return x };   // (.117) 깨진 조각 — 다시 받으면 될 수 있다
+  if (u.length < 32 || u[0] !== 83 || u[1] !== 66 || u[2] !== 49 || u.length !== it.z) throw broken();
+  let x, pt; try { const key = await crypto.subtle.importKey("raw", b64u8(S.mir.key), "AES-GCM", false, ["decrypt"]);
+    pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(3, 15), additionalData: new TextEncoder().encode("sido-box|" + login + "|" + it.e) }, key, u.slice(15)) }
+  catch (e) { const y = new Error("key"); y.say = "이 견적은 지금 이 기기에서 열 수 없습니다 · 회사 컴퓨터가 켜지면 목록에 나타납니다."; throw y }   // (.117) 열쇠가 다르다(그 사이 번호를 새로 만듦 등) — 다시 로그인해도 풀리지 않으므로 사실대로
+  try { x = estClean(JSON.parse(new TextDecoder().decode(pt))) } catch (e) { x = null }
+  if (!x || x.id !== it.e) throw broken(); return x }
+async function boxOpen(e, keepMine) {               // 바깥 보관함의 견적을 받아 이 기기에 두고 연다. keepMine = 이 기기의 내용을 따로 남긴다(겹침에서 ‘그 내용 불러오기’)
+  const it = (SRV.boxList || []).find(x => x.e === e); if (!it) { toast("바깥 보관함에서 그 견적을 찾지 못했습니다. 잠시 뒤 다시 눌러 주세요."); boxMine(true); return false }
+  let X; try { X = await boxTake(it) } catch (x) { toast(x.say || ("바깥 보관함에서 받지 못했습니다 — " + (x.why || "인터넷 연결을 확인해 주세요") + ".")); return false }
+  let L = store.get("sido3_list", []) || []; const mine = L.find(y => y.id === e), cur = E.id === e ? E : mine;
+  const dirty = !!cur && (keepMine || (E.id === e && (!mine || estSig(mine) !== estSig(E))) || !!srvMap(PEND_K, e)) && estSig(cur) !== estSig(X); let note = "", cp = null;
+  if (dirty) { cp = deep(cur); cp.id = "e" + Date.now(); cp.info = { ...cp.info, client: (cp.info.client || cp.info.site || "견적") + " (내가 고치던 것)" }; cp.savedAt = new Date().toISOString(); cp.draft = true; delete cp.savedBy; L.unshift(cp);
+    note = " 이 기기에서 고치던 내용은 ‘(내가 고치던 것)’으로 따로 남겼습니다." }
+  L = L.filter(y => y.id !== e); L.unshift(deep(X)); if (cp) L = [cp].concat(L.filter(y => y.id !== cp.id));
+  if (!store.set("sido3_list", L)) { toast("이 기기의 저장 공간이 모자라 열지 못했습니다. ‘저장된 견적’에서 끝난 견적을 지운 뒤 다시 눌러 주세요."); return false }
+  srvMap(PEND_K, e, null); srvMap(CLASH_K, e, null);
+  srvMap("sido_box_over", e, { k: it.k || "", c: it.c || "", b: it.b || "", a: it.a || "" });
+  srvMap(BOX_K, e, { st: "up", why: "", sig: boxSig(X), a: X.savedAt || "", who: pendWho(), k: it.k || "", c: it.c || "", other: 1 });
+  if (it.b) srvMap("sido_srv_base", e, it.b);
+  if (cp) { pendAdd(cp); setTimeout(() => boxPut(cp), 50) }
+  openEst(X, "다른 기기에서 저장한 견적을 열었습니다 (긴급 모드)." + note); boxNewerCheck(); srvChip(); return true }
+function boxCopyUp(id) {                             // 겹침: 이 기기의 내용을 새 번호의 사본으로 올린다 (다른 기기에서 고친 것은 원래 번호로 남는다)
+  const L = store.get("sido3_list", []) || [], x = L.find(y => y.id === id); if (!x) return;
+  const cp = deep(id === E.id ? E : x); cp.id = "e" + Date.now(); cp.info = { ...cp.info, client: (cp.info.client || cp.info.site || "견적") + " (내가 고친 것)" }; cp.savedAt = new Date().toISOString(); delete cp.savedBy;
+  if (!store.set("sido3_list", [cp].concat(L.filter(y => y.id !== id)))) { toast("이 기기의 저장 공간이 모자라 사본을 만들지 못했습니다."); return }
+  srvMap(PEND_K, id, null); srvMap(BOX_K, id, null); srvMap(CLASH_K, id, null); srvMap("sido_box_over", id, null); pendAdd(cp);
+  if (E.id === id) { E = normEst(deep(cp)); refresh(true) }
+  boxPut(cp).then(st => { toast(st === "up" ? "내 것을 새 번호의 사본(‘내가 고친 것’)으로 바깥 보관함에 올렸습니다. 다른 기기에서 고친 것은 원래 줄에 있습니다." : upSay(null, "저장", cp.id) || "사본을 만들었습니다."); boxMine(true); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved() }) }
+function boxNewerCheck() {                           // 지금 쓰는 견적을 다른 기기가 더 새로 올렸으면 화면 위에 알린다 (말없이 바꿔치지 않는다)
+  const c0 = $("#boxNewer"), it = SRV && SRV.down && Array.isArray(SRV.boxList) ? SRV.boxList.find(x => x.e === E.id) : null;
+  const on = !!(it && it.k && it.k !== myStem() && tNum(it.a) > tNum(E.savedAt));
+  if (!on) { if (c0) c0.remove(); return } if (c0 || !document.querySelector(".topin")) return;
+  document.querySelector(".topin").insertAdjacentHTML("beforeend", '<span class="chip warn" id="boxNewer" role="button" tabindex="0" style="cursor:pointer" title="이 견적을 다른 기기에서 더 새로 저장해 바깥 보관함에 맡겨 두었습니다. 누르면 그 내용으로 바꿉니다. 여기서 고치던 내용은 ‘저장된 견적’에 따로 남습니다">다른 기기에서 더 새로 저장함 · 눌러서 불러오기</span>') }
+document.addEventListener("click", async ev0 => { const b = ev0.target.closest && ev0.target.closest("#boxNewer"); if (!b) return;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "한 번 더 누르면 다른 기기에서 저장한 내용으로 바꿉니다"; setTimeout(() => { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.textContent = "다른 기기에서 더 새로 저장함 · 눌러서 불러오기" } }, 5000); return }
+  b.textContent = "받는 중…"; await boxOpen(E.id, false) });
+document.addEventListener("click", async ev0 => { const b = ev0.target.closest && ev0.target.closest("[data-boxopen],[data-boxcopy]"); if (!b || b.dataset.busy) return;
+  if (b.dataset.boxcopy) { boxCopyUp(b.dataset.boxcopy); return }
+  b.dataset.busy = 1; const t0 = b.textContent; b.textContent = "받는 중…"; b.disabled = true;
+  await boxOpen(b.dataset.boxopen, !!b.dataset.keepmine); if (b.isConnected) { b.textContent = t0; b.disabled = false; delete b.dataset.busy } });
+setInterval(() => { if (SRV && SRV.down && document.visibilityState !== "hidden" && $("#view-saved") && !$("#view-saved").hidden) boxMine() }, 45000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && SRV && SRV.down) boxMine() });
 function boxUp() {                                    // 회사 컴퓨터가 켜져 있는가 (문지기가 대신 물어봐 준다 · 1분에 한 번까지) → SRV.boxUp = true | false | null
   if (!FRONT || !FRONT.box || !SRV || !SRV.down || Date.now() - (boxUp.t || 0) < 60000) return; boxUp.t = Date.now();
   fetch(FRONT.gate + "/up", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { const u = j && typeof j.up === "boolean" ? j.up : null; if (u !== SRV.boxUp) { SRV.boxUp = u; srvChip(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved() } }).catch(() => {}) }
 /* (v115) 꺼짐이 정해진 때와 그 뒤 30초마다(srvRetry): ‘올릴 견적’ 가운데 보관함에 없는 것을 올린다 — 알아채기 전에 저장한 것 · 보관함에 닿지 못했던 것.
    같은 내용(sig)이 이미 올라가 있으면 건너뛰고(boxPut1), 다시 해도 안 되는 까닭(너무 큼 · 한도 · 로그인 확인 안 됨 · 시계)으로 못 올린 같은 내용은 되풀이하지 않는다(하루 조각 한도). */
 const BOX_RE = { gap: [30, 60, 120, 300, 600], day: 12 };   // (v115) 다시 올리기 간격(초) · 같은 내용을 하루에 다시 올리는 횟수
+function boxSig(X) { const Y = { ...X }; delete Y._boxSeq; delete Y._boxStem; return sigH(estSig(Y)) + "|" + (X.savedAt || "") }   // (.117) 보관함 ‘같은 내용’ 표시 — 올릴 때 · 다시 올리기 · 다른 기기가 이어 고쳤는지 · 받아 연 것 모두 이 하나로
 async function boxResend() {
   if (!boxOn() || !SRV.down || boxResend.busy) return; boxResend.busy = true;
   try { const L = store.get("sido3_list", []) || [];
     for (const id of pendIds()) { const x = L.find(y => y.id === id); if (!x) continue;
-      const b = boxOf(id), sig = sigH(estSig(x)) + "|" + (x.savedAt || "");
+      const b = boxOf(id), sig = boxSig(x);
       if (b && b.sig === sig && (b.st === "up" || b.why !== "net")) continue;
       const RT = store.get("sido_box_retry", {}) || {}, day = new Date().toISOString().slice(0, 10); let rt = RT[id];
       if (!rt || rt.sig !== sig) rt = { sig, n: 0, next: 0, day, dn: 0 }; if (rt.day !== day) { rt.day = day; rt.dn = 0 }
@@ -6893,18 +7000,18 @@ function boxSay() { return typeof SRV !== "undefined" && SRV && SRV.boxUp ? "회
 const boxCount = () => { const ids = pendIds(); let up = 0; for (const id of ids) { const v = boxOf(id); if (v && v.st === "up") up++ } return { up, local: ids.length - up } };
 function srvChip() {                                  // 화면 위 표시: 연결됨 · 회사 컴퓨터 꺼짐(이 기기에 저장 중) · 다시 로그인
   if (!SRV || !document.querySelector(".topin")) return; for (const id of ["#srvChip", "#srvOut", "#srvChk"]) { const old = $(id); if (old) old.remove() }
-  const down = !!(SRV.token && SRV.down), n = down ? pendIds().length : 0, w = SRV.me || (SRV.token ? store.get("sido_srv_who", {}) || {} : {});
+  const out0 = !!(SRV.front && SRV.token === "0"), down = !!(SRV.token && !out0 && SRV.down), n = down ? pendIds().length : 0, w = SRV.me || (SRV.token ? store.get("sido_srv_who", {}) || {} : {});
   const who = SRV.me && SRV.me.role === "admin" ? "관리자" : w.name ? esc(w.name) + " 실장님" : "", lg = SRV.token && w.login ? ` (${esc(w.login)})` : "";   // (v65) 누가 로그인했는지 오른쪽 위에: ‘박재성 실장님 (sido100) 로그인 중’
   const bxm = down && FRONT && FRONT.box, dst = SRV.disk ? "회사 저장 디스크 응답 없음" : SRV.lna ? "이 브라우저가 회사 연결을 막음" : SRV.boxUp ? "회사 컴퓨터에 닿지 않음" : "회사 컴퓨터 꺼짐";   // (v105) 보관함을 쓰면 화면 위 표시는 짧게 — 풀이는 마우스를 올렸을 때(title)와 저장할 때의 안내 글로
   const chkIng = !down && !SRV.me && SRV.token && SRV.chk;   // (v115) 처음 연결을 확인하는 동안 — ‘눌러서 다시 로그인’은 서버가 401 로 답했을 때만
-  const txt = chkIng ? "회사 컴퓨터 확인 중…" : bxm ? dst + " · 긴급 모드" + (n ? (bc => (bc.up ? ` (보관함에 올림 ${bc.up}건)` : "") + (bc.local ? ` · 이 기기에만 ${bc.local}건` : ""))(boxCount()) : "") : down ? `${who ? who + " · " : ""}${dst} · 이 기기에 저장 중${n ? ` (올릴 견적 ${n}건)` : ""}` : SRV.me ? (SRV.token ? `<b>${who}</b>${lg} 로그인 중` : "회사 저장소 연결 · 관리자" + (ADM_OUT && SRV.me.dev ? ` (${esc(SRV.me.dev)})` : "")) : SRV.token ? "회사 저장소 연결 안 됨 · 눌러서 다시 로그인" : ADM_OUT ? "관리자 로그인이 풀림 · 눌러서 다시 들어가기" : "회사 저장소: 관리자 키 필요";
+  const txt = out0 ? "로그인 필요" : chkIng ? "회사 컴퓨터 확인 중…" : bxm ? dst + " · 긴급 모드" + (n ? (bc => (bc.up ? ` (보관함에 올림 ${bc.up}건)` : "") + (bc.local ? ` · 이 기기에만 ${bc.local}건` : ""))(boxCount()) : "") : down ? `${who ? who + " · " : ""}${dst} · 이 기기에 저장 중${n ? ` (올릴 견적 ${n}건)` : ""}` : SRV.me ? (SRV.token ? `<b>${who}</b>${lg} 로그인 중` : "회사 저장소 연결 · 관리자" + (ADM_OUT && SRV.me.dev ? ` (${esc(SRV.me.dev)})` : "")) : SRV.token ? "회사 저장소 연결 안 됨 · 눌러서 다시 로그인" : ADM_OUT ? "관리자 로그인이 풀림 · 눌러서 다시 들어가기" : "회사 저장소: 관리자 키 필요";
   const at = chkIng ? ' title="회사 컴퓨터가 켜져 있는지 확인하고 있습니다 (몇 초). 꺼져 있으면 긴급 모드로 바뀌어 그대로 쓸 수 있습니다"' : bxm ? ` data-srvretry role="button" tabindex="0" style="cursor:pointer" title="${who ? who.replace(/<[^>]+>/g, "") + " · " : ""}보관함에 올린 견적은 ${SRV.boxUp ? "몇 분 안에 회사로 올라갑니다 (회사 컴퓨터는 켜져 있습니다)" : "회사 컴퓨터가 켜지면 가져갑니다"}. ‘이 기기에만’ 있는 견적은 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다. 누르면 지금 다시 연결해 봅니다"` : down ? ` data-srvretry role="button" tabindex="0" style="cursor:pointer" title="${SRV.disk ? "회사 컴퓨터는 켜져 있지만 저장 디스크(외장 하드)가 대답하지 않습니다. 디스크가 돌아오면" : "회사 컴퓨터가 켜지면"} 이 화면이 다시 연결되고, 그동안 이 기기에 저장한 견적도 회사 저장소에 올라갑니다 (이 기기에서 프로그램이 열려 있어야 합니다). 누르면 지금 다시 연결해 봅니다"` : SRV.me ? (SRV.token ? ' title="로그인돼 있습니다. 저장한 견적은 회사에도 보관됩니다"' : ' title="회사 저장소에 연결돼 있습니다. 저장한 견적은 회사 저장소에 올라갑니다"') : SRV.token ? ' data-srvout role="button" tabindex="0" style="cursor:pointer" title="누르면 로그인 화면으로 갑니다"' : ADM_OUT ? ' data-admre role="button" tabindex="0" style="cursor:pointer" title="들어온 지 12시간이 지났거나 다른 곳에서 잠갔습니다. 누르면 관리자 비밀번호를 다시 넣는 화면으로 갑니다 (쓰던 내용은 이 기기에 남아 있습니다)"' : "";
   document.querySelector(".topin").insertAdjacentHTML("beforeend", `<span class="chip ${SRV.me && !down ? "ok" : "warn"}" id="srvChip"${at}>${txt}</span>${(SRV.me && SRV.token && !down) || (SRV.front && down && SRV.token !== "0") ? '<span class="chip" id="srvOut" data-srvout role="button" tabindex="0" style="cursor:pointer" title="다른 아이디로 들어가거나, 여럿이 쓰는 컴퓨터에서 쓰고 난 뒤에 누르세요">로그아웃</span>' : SRV.me && ADM_OUT ? '<span class="chip" id="srvOut" data-admout role="button" tabindex="0" style="cursor:pointer" title="관리자 화면을 잠급니다. 다시 열려면 관리자 비밀번호를 넣어야 합니다. 자리를 비울 때 누르세요">잠그기</span>' : ""}`);
   const chk = SRV.token ? markIds(CLASH_K).length + markIds(FAIL_K).length : 0;   // (v104) 회사에 올라가지 않은 견적(겹침 · 거절) — 누르면 ‘저장된 견적’
   if (chk) document.querySelector(".topin").insertAdjacentHTML("beforeend", `<span class="chip warn" id="srvChk" data-act="savedgo" role="button" tabindex="0" style="cursor:pointer" title="회사에 올라가지 않은 견적입니다. ‘저장된 견적’에서 그 줄의 표시를 보고 열어서 확인해 주세요">확인할 견적 ${chk}건</span>`);
   if (!SRV.front && SRV.token && SRV.me && SRV.me.front && !$("#frontTip")) document.querySelector(".topin").insertAdjacentHTML("beforeend", `<a class="chip ok" id="frontTip" href="${esc(SRV.me.front + (SRV.me.off && !SRV.me.gate ? "#u=" + SRV.me.off : ""))}" target="_blank" rel="noopener" style="text-decoration:none" title="회사 컴퓨터가 꺼져 있어도 열리는 주소입니다. 아이디·비밀번호는 같고, 회사에 보관된 내 견적이 그대로 보입니다. 즐겨찾기를 이 주소로 바꿔 주세요">꺼져 있어도 열리는 새 주소 →</a>`);   // (v81)
 }
-function srvLost() { if (!SRV || !SRV.token || SRV.down) return; SRV.down = true; SRV.chk = false; if (SRV.front) { mirLoad(); boxUp(); setTimeout(boxResend, 300) } srvChip(); const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSrv() }   // 쓰는 중에 서버가 대답하지 않게 됐다
+function srvLost() { if (!SRV || !SRV.token || SRV.down) return; SRV.down = true; pendSync.wasDown = true; SRV.chk = false; if (SRV.front) { mirLoad(); boxUp(); setTimeout(() => { boxResend(); boxMine(true) }, 300) } srvChip(); const eb = document.querySelector(".estbar"); if (eb) eb.outerHTML = estBar(); if ($("#view-saved") && !$("#view-saved").hidden) renderSrv() }   // 쓰는 중에 서버가 대답하지 않게 됐다
 function swKeep() {                                   // 이 기기에 화면 파일을 기억시켜 둔다 (연결될 때마다 새 판으로 갈아 둔다)
   try { if (swKeep.done || !SRV || !SRV.token || !HELP_BASE || !("serviceWorker" in navigator)) return; swKeep.done = true;
     navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then(reg => { if (reg && reg.active) reg.active.postMessage({ keep: HELP_BASE }) }).catch(() => { swKeep.done = false }) } catch (e) { } }
@@ -6913,7 +7020,8 @@ async function pendSync() {                           // 끊긴 동안 이 기�
   try { const ids = pendIds(); if (!ids.length) return; const L = store.get("sido3_list", []); let up = 0, clash = 0, fail = 0;
     for (const id of ids) { const x = L.find(y => y.id === id); if (!x) { srvMap(PEND_K, id, null); continue }
       const r = await srvSave(false, "", x); if (r === true) up++; else if (r && r.clash) { clash++; srvMap(PEND_K, id, null) } else if (r && r.fail) { fail++; srvMap(PEND_K, id, null) } else break }   // (v115) r.slow(목록이 늦음)도 여기서 멈추고 다음 차례에   // 올리지 못하면(다시 끊김 · 로그인 풀림) 남겨 두고 다음에 · (v104) 겹침 · 거절은 ‘확인할 견적’ 표시로 남는다(srvSave)
-    if (up || clash || fail) toast((up ? `회사 컴퓨터에 다시 연결됐습니다. 그동안 이 기기에 저장한 견적 ${up}건을 회사에 올렸습니다.` : "회사 컴퓨터에 다시 연결됐습니다.") + (clash ? ` ${clash}건은 그 사이 다른 곳에서 고친 더 새 내용이 있어 올리지 않았습니다 — ‘저장된 견적’에 ‘겹침 · 확인 필요’로 남아 있으니, 열어서 ‘저장’을 누르면 어느 쪽을 남길지 고를 수 있습니다.` : "") + (fail ? ` ${fail}건은 회사가 받지 않아 이 기기에만 있습니다(‘저장된 견적’의 표시를 보세요).` : ""));
+    const slow = pendSync.slow || (!pendSync.wasDown && ids.every(id => srvMap("sido_srv_slow", id))); pendSync.slow = false; pendSync.wasDown = false;   // (.117) 이번에 올린 것이 모두 ‘대답이 늦어 기다리던’ 것이면 끊긴 적이 없다   // (.117) 꺼진 것이 아니라 대답이 늦었던 것 — ‘다시 연결됐습니다’라고 하지 않는다
+    if (up || clash || fail) toast((slow ? (up ? `대답이 늦어 기다리던 견적 ${up}건을 회사에 올렸습니다.` : "") : up ? `회사 컴퓨터에 다시 연결됐습니다. 그동안 이 기기에 저장한 견적 ${up}건을 회사에 올렸습니다.` : "회사 컴퓨터에 다시 연결됐습니다.") + (clash ? ` ${clash}건은 그 사이 다른 곳에서 고친 더 새 내용이 있어 올리지 않았습니다 — ‘저장된 견적’에 ‘겹침 · 확인 필요’로 남아 있으니, 열어서 ‘저장’을 누르면 어느 쪽을 남길지 고를 수 있습니다.` : "") + (fail ? ` ${fail}건은 회사가 받지 않아 이 기기에만 있습니다(‘저장된 견적’의 표시를 보세요).` : ""));
     SRV.list = null; srvChip(); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved();
   } catch (e) { } finally { pendSync.busy = false }
 }
@@ -6924,7 +7032,7 @@ async function srvRetry(byUser) {                     // 끊긴 회사 컴퓨터
     if (!!SRV.disk !== bad) { SRV.disk = bad; srvChip() }
     if (bad) throw 1;
     await srvConnect(); if (SRV.me && !pendIds().length) toast("회사 컴퓨터에 다시 연결됐습니다.") }
-  catch (e) { boxUp(); boxResend(); if (byUser) toast(SRV.disk ? "회사 컴퓨터의 저장 디스크가 아직 대답하지 않습니다. 돌아오면 저절로 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다." : SRV.lna ? "이 브라우저가 회사 컴퓨터로 가는 연결을 막고 있습니다. 화면의 ‘회사 주소로 열기’를 눌러 주세요." : "아직 회사 컴퓨터에 연결되지 않습니다. 이 화면을 열어 두면 켜졌을 때 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다.") }
+  catch (e) { boxUp(); boxResend(); boxMine(); if (byUser) toast(SRV.disk ? "회사 컴퓨터의 저장 디스크가 아직 대답하지 않습니다. 돌아오면 저절로 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다." : SRV.lna ? "이 브라우저가 회사 컴퓨터로 가는 연결을 막고 있습니다. 화면의 ‘회사 주소로 열기’를 눌러 주세요." : "아직 회사 컴퓨터에 연결되지 않습니다. 이 화면을 열어 두면 켜졌을 때 다시 연결됩니다. 그동안 쓴 내용은 이 기기에 남습니다.") }
   finally { srvRetry.busy = false }
 }
 setInterval(() => { if (SRV && SRV.token && SRV.down && document.visibilityState !== "hidden") srvRetry() }, 30000);
@@ -6937,9 +7045,10 @@ async function srvConnect() {                         // (v115) 부르는 동안
   const p = srvConnect.p = srvConnect1().finally(() => { if (srvConnect.p === p) { srvConnect.p = null; if (SRV.chk) { SRV.chk = false; srvChip() } } });
   return p }
 async function srvConnect1() {
-  try { SRV.me = await srv("GET", "/api/me"); SRV.down = false; SRV.disk = false; SRV.lna = false; SRV.mirErr = ""; SRV.boxUp = null; if (SRV.front) frontKeep(SRV.me); if (SRV.me.role === "staff") store.set("sido_srv_who", { id: SRV.me.id, name: SRV.me.name, login: SRV.me.login || "" }); if (SRV.me.role === "staff" && !E.info.manager) { E.info.manager = SRV.me.name; save(); if ($("#info")) renderInfo() } }
+  try { SRV.me = await srv("GET", "/api/me"); SRV.down = false; SRV.boxList = null; { const c = $("#boxNewer"); if (c) c.remove() } SRV.disk = false; SRV.lna = false; SRV.mirErr = ""; SRV.boxUp = null; if (SRV.front) frontKeep(SRV.me); if (SRV.me.role === "staff") store.set("sido_srv_who", { id: SRV.me.id, name: SRV.me.name, login: SRV.me.login || "" }); if (SRV.me.role === "staff" && !E.info.manager) { E.info.manager = SRV.me.name; save(); if ($("#info")) renderInfo() } }
   catch (e) { SRV.me = null; SRV.down = !!SRV.token && (!e.status || e.status >= 500); if (SRV.front && e.status === 401 && SRV.token !== "0") { frontAfter.exp = true; frontOut() }
-    if (SRV.front && SRV.down && !e.status && !e.timeout) await lnaCheck(); if (SRV.front && SRV.down) { boxUp(); SRV.chk = false; setTimeout(boxResend, 300) } }   // (v115) 꺼짐이 정해졌다 → 보관함에 못 올린 ‘올릴 견적’을 올린다   // (v105) 회사 컴퓨터가 정말 꺼져 있는지 문지기에게 묻는다 · (v104) 대답이 아예 없었으면: 이 브라우저가 막은 것인지 본다 · 대답이 없거나 5xx = 회사 컴퓨터가 꺼져 있음 (401 = 로그인이 풀림)
+    if (SRV.front && e.status === 403 && SRV.token !== "0") { frontAfter.blk = true; frontOut() }   // (.117) 사용 중지된 아이디
+    if (SRV.front && SRV.down && !e.status && !e.timeout) await lnaCheck(); if (SRV.down) pendSync.wasDown = true; if (SRV.front && SRV.down) { boxUp(); SRV.chk = false; setTimeout(() => { boxResend(); boxMine(true) }, 300) } }   // (v115) 꺼짐이 정해졌다 → 보관함에 못 올린 ‘올릴 견적’을 올린다   // (v105) 회사 컴퓨터가 정말 꺼져 있는지 문지기에게 묻는다 · (v104) 대답이 아예 없었으면: 이 브라우저가 막은 것인지 본다 · 대답이 없거나 5xx = 회사 컴퓨터가 꺼져 있음 (401 = 로그인이 풀림)
   if (SRV.me && SRV.me.ai && !KB_AI) { KB_AI = srvAi; try { helpDraw() } catch (e) { } }   // 서버에 AI 키가 있으면 회사 주소의 챗봇도 AI 로 답한다 (없으면 저장된 답만)
   if (ADM_OUT && location.search) { try { history.replaceState(null, "", "/admin/") } catch (e) { } }
   if (SRV.token && SRV.me && !SRV.front) { try { history.replaceState(null, "", "/") } catch (e) { } }   // 주소 칸에 로그인 열쇠가 남지 않게 한다 — 주소를 복사해 남에게 보내도 로그인까지 넘어가지 않는다. 새로 고치면 첫 화면이 이 기기에 남은 열쇠로 다시 들여보낸다
@@ -6966,7 +7075,7 @@ const sigH = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + 
 const srvOwnOf = X => SRV.me.role === "admin" ? (srvMap("sido_srv_owner", X.id) || "admin") : SRV.me.id, srvOwn = () => srvOwnOf(E);   // 지금 견적이 회사 저장소에서 누구 것인가 (관리자가 실장의 견적을 열었으면 그 실장)
 const srvDirty = () => sigH(estSig(E)) !== srvMap("sido_srv_sig", E.id);                                   // 회사 저장소와 맞춘 뒤에 여기서 고친 것이 있는가
 const whoSay = w => !w ? "다른 곳에서" : w === "관리자" ? "관리자가" : SRV.me && w === SRV.me.name ? "다른 기기에서" : w + " 님이";
-function srvSynced(at, X) { X = X || E; srvMap("sido_srv_base", X.id, at || ""); srvMap("sido_srv_sig", X.id, sigH(estSig(X))); srvMap(FAIL_K, X.id, null); srvMap(CLASH_K, X.id, null); srvMap(BOX_K, X.id, null); /* (v105) 보관함 표시도 · (v104) 회사와 맞췄으니 ‘확인할 견적’ 표시도 지운다 */ if (X.id === E.id) { const c = $("#srvNewer"); if (c) c.remove() } }   // 지금 화면의 견적이 회사 저장소와 같아졌다
+function srvSynced(at, X) { X = X || E; srvMap("sido_srv_base", X.id, at || ""); srvMap("sido_srv_sig", X.id, sigH(estSig(X))); srvMap(FAIL_K, X.id, null); srvMap(CLASH_K, X.id, null); srvMap(BOX_K, X.id, null); srvMap("sido_box_over", X.id, null); srvMap("sido_srv_slow", X.id, null); /* (v105) 보관함 표시도 · (v104) 회사와 맞췄으니 ‘확인할 견적’ 표시도 지운다 */ if (X.id === E.id) { const c = $("#srvNewer"); if (c) c.remove() } }   // 지금 화면의 견적이 회사 저장소와 같아졌다
 function srvNewerChip() {                            // 화면 위에 ‘회사 저장소에 더 새 내용’을 띄운다 — 누르면 그 내용으로 바꾼다 (여기서 고치던 것은 따로 남긴다)
   if ($("#srvNewer")) return;
   document.querySelector(".topin").insertAdjacentHTML("beforeend", '<span class="chip warn" id="srvNewer" role="button" tabindex="0" style="cursor:pointer" title="이 견적을 다른 곳(관리자 또는 다른 기기)에서 고쳐 저장했습니다. 누르면 그 내용으로 바꿉니다. 여기서 고치던 내용은 ‘저장된 견적’에 따로 남습니다">회사 저장소에 더 새 내용 · 눌러서 불러오기</span>');
@@ -6997,12 +7106,14 @@ document.addEventListener("visibilitychange", () => {   // 다른 일을 하다 
 async function listLive() {
   if (!SRV || !SRV.me || SRV.me.role !== "staff" || !SRV.token || SRV.down || listLive.busy) return;
   const v = $("#view-saved"); if (!v || v.hidden || document.visibilityState === "hidden" || Date.now() - (listLive.t || 0) < 10000) return;
-  const q = $("#savedQ"), ae = document.activeElement; if ((q && q.value) || Date.now() - TYPE_T < 5000 || (ae && v.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) return;
+  const q = $("#savedQ"), ae = document.activeElement; if ((q && q.value) || v.querySelector("[data-armed]") || Date.now() - TYPE_T < 5000 || (ae && v.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) return;   // (.117) ‘한 번 더 누르면 …’ 상태인 단추가 있으면 건드리지 않는다
   listLive.busy = true; listLive.t = Date.now();
-  try { const L = await srv("GET", "/api/est"), k = a => JSON.stringify((a || []).map(s => [s.id, s.owner, s.savedAt, !!s.draft]));
+  try { const L = await srv("GET", "/api/est"), k = a => JSON.stringify((a || []).map(s => [s.id, s.owner, s.savedAt, !!s.draft])); if (pendIds().length) setTimeout(pendSync, 50);   // (.117) 목록이 왔으면 기다리던 ‘올릴 견적’도 바로
     if (Array.isArray(L) && k(L) !== k(SRV.list)) { const y = window.scrollY; SRV.list = L; renderSaved(); window.scrollTo(0, y) } }
   catch (e) { if (!e.status) { try { await srvPing(5000) } catch (x) { if (!x.status) srvLost() } } } finally { listLive.busy = false } }   // (v115) 목록만 늦으면 조용히 다음 차례에
 setInterval(() => listLive(), 45000);
+document.addEventListener("click", ev0 => { const b = ev0.target.closest && ev0.target.closest("#view-saved button, .topin [role=button]"); if (!b || b.dataset.armed) return; const t0 = b.textContent;   // (.117) ‘한 번 더 누르면 …’ 첫 누름 상태는 6초 뒤 저절로 풀고 글도 원래대로 — 그동안만 목록 자동 맞춤을 건너뛴다
+  setTimeout(() => { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.textContent = t0 } }, 6000) }, true);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") listLive() });
 async function srvSave(force, prevAt, X0) { const X = X0 || E;   // X0 = 올릴 견적 (임시저장하고 다른 견적으로 넘어갈 때는 그 사이 E 가 바뀌므로 잡아 둔 것을 쓴다)              // prevAt = 이 기기에서 이 견적을 바로 전에 저장한 때 (맞춘 기록이 없는 견적은 이것과 견준다)
   if (!SRV) return null;
@@ -7013,7 +7124,7 @@ async function srvSave(force, prevAt, X0) { const X = X0 || E;   // X0 = 올릴 
     const own = srvOwnOf(X);
     if (!force) {                                    // 그 사이에 다른 곳에서 저장한 것이 있으면 덮어쓰지 않고 먼저 알린다
       let all; try { all = await srv("GET", "/api/est") } catch (e) { if (e.status && e.status < 500) throw e;   // (v115) 핑은 대답했는데 목록만 늦거나 끊겼다 — 꺼짐이 아니다: 이 기기에 두고 조금 뒤 다시 올린다
-        pendAdd(X); clearTimeout(srvSave.re); srvSave.re = setTimeout(pendSync, 30000); return { slow: true } }
+        pendAdd(X); srvMap("sido_srv_slow", X.id, 1); clearTimeout(srvSave.re); srvSave.re = setTimeout(() => { pendSync.slow = true; pendSync() }, 30000); return { slow: true } }
       const cur = all.find(x => x.id === X.id && x.owner === own);
       if (SRV.token && cur && cur.savedAt && X.savedAt && cur.savedAt === X.savedAt) { srvSynced(X.savedAt, X); keepPut(X); srvMap(PEND_K, X.id, null); SRV.list = null; srvChip(); return true }   // (v105) 바깥 보관함으로 이미 올라간 것(같은 저장 시각) — 겹침이 아니다 · 두 벌이 생기지 않게 다시 올리지 않는다
       const bx = SRV.token && cur ? boxOf(X.id) : null, mine = !!(SRV.token && cur && ((cur.stem && cur.stem === myStem() && Number.isInteger(cur.seq) && cur.seq <= seqFor(X, true)) ||(bx && bx.st === "up" && bx.a && bx.a === cur.savedAt)));   // (v105) 회사에 있는 것이 이 기기에서 이어 온 판(줄기가 같음 · 보관함에 맡겼던 것)이면 겹침이 아니다
@@ -7040,6 +7151,7 @@ function upSay(r, w, id) {                            // (v104) 회사에 올렸
   if (r && r.fail) return `회사에 올라가지 않았습니다 · 이 기기에만 있습니다 (${r.why}). 관리자에게 알려 주세요.`;
   if (srvMap(PEND_K, id || E.id)) { const bx = boxOf(id || E.id);
     if (SRV && SRV.token && !SRV.front && !SRV.me && !SRV.down) return `이 기기에 ${w}했습니다. 로그인이 풀려 회사에는 아직 올라가지 않았습니다 · 다시 로그인하면 올라갑니다.`;   // (v105) 회사 주소에서 로그인이 풀린 뒤의 저장 — 까닭을 바로 말한다
+    if (bx && bx.st === "clash") return `이 기기에 ${w}했습니다. 다른 기기에서 고친 것과 겹쳐 바깥 보관함에는 올리지 않았습니다 · ‘저장된 견적’에서 확인해 주세요.`;   // (v116)
     if (bx && bx.st === "up") return `긴급 모드로 ${w}했습니다 — 이 기기와 바깥 보관함에 있습니다 · ${SRV && SRV.boxUp ? "회사 컴퓨터는 켜져 있어 몇 분 안에 저절로 올라갑니다" : "회사 컴퓨터가 켜지면 저절로 올라갑니다"}.`;   // (v105) · (v115) 사용자의 말 ‘긴급’
     if (bx && bx.st === "local") return `이 기기에만 ${w}했습니다 (${BOX_WHY[bx.why] || "보관함에 못 올림"}) · 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다.`;
     return "이 견적은 아직 이 기기에만 있습니다 · 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다." }
@@ -7750,7 +7862,15 @@ document.addEventListener("click", async ev0 => {
    관리자 화면 · 회사 주소가 아닌 화면 · 회사 컴퓨터가 꺼져 있을 때는 전처럼 이 기기에 있는 견적만 보여 준다. */
 function stfMerge() { return !!(SRV && SRV.token && (!SRV.me || SRV.me.role === "staff") && Array.isArray(srvMine())) }   // (v81) 꺼져 있을 때도 깃허브에서 받은 사본이 있으면 한 목록으로
 function tNum(s) { const t = Date.parse(s || ""); return isNaN(t) ? 0 : t }
-function savedRows() {                                // [{ x: 이 기기의 견적, s: 회사에 보관된 요약, t, pend, newer, both, ahead }] 새것부터
+function savedRows() {                                // (v116) + 긴급 모드: 바깥 보관함의 내 목록(다른 기기에서 저장한 것)을 합친다 — r.bx = 보관함 항목
+  const rows = savedRows0(), BL = SRV && SRV.down && Array.isArray(SRV.boxList) ? SRV.boxList : null; if (!BL) return rows;
+  const me = myStem(); for (const r of rows) if (r.t == null) r.t = tNum((r.x || r.s || {}).savedAt);
+  for (const it of BL) { const r = rows.find(r => (r.x && r.x.id === it.e) || (r.s && r.s.id === it.e));
+    if (r && r.x) { const mk = boxOf(it.e); if (it.k !== me && !(mk && mk.st === "clash") && tNum(it.a) > tNum(r.x.savedAt)) { r.bx = it; r.t = Math.max(r.t, tNum(it.a)) } }
+    else if (r) { if (tNum(it.a) >= tNum(r.s.savedAt)) { r.bx = it; r.bxOnly = true; r.t = Math.max(r.t, tNum(it.a)) } }
+    else rows.push({ bx: it, bxOnly: true, t: tNum(it.a) }) }
+  return rows.sort((a, b) => b.t - a.t) }
+function savedRows0() {                               // [{ x: 이 기기의 견적, s: 회사에 보관된 요약, t, pend, newer, both, ahead }] 새것부터
   const L = store.get("sido3_list", []); if (!stfMerge()) return L.map(x => ({ x }));
   const meId = srvMeId(), mine = srvMine().filter(s => s.owner === meId), S = new Map(mine.map(s => [s.id, s])), P = store.get(PEND_K, {}) || {}, B = store.get("sido_srv_base", {}) || {};
   const rows = L.map(x => { const s = S.get(x.id) || null, xT = tNum(x.savedAt), sT = s ? tNum(s.savedAt) : 0, pend = !!P[x.id], base = B[x.id];
@@ -7761,7 +7881,14 @@ function savedRows() {                                // [{ x: 이 기기의 견
   return rows.sort((a, b) => b.t - a.t);
 }
 function savedCount() { try { return savedRows().length } catch (e) { return store.get("sido3_list", []).length } }   // ‘현장 정보’ 맨 위 단추의 건수 (화면이 처음 그려질 때는 아직 연결 전이라 이 기기 것만 센다)
+function boxRowHtml(r) {                              // (v116) 바깥 보관함의 줄 — 다른 기기에서 저장한 것 (내용은 열 때 받는다)
+  const it = r.bx, s = it.sum || {}, other = !!it.k && it.k !== myStem(), x = r.x || null, cur = it.e === E.id;
+  const client = s.client || (x && x.info.client) || (r.s && r.s.client) || "", site = s.site || (x && x.info.site) || (r.s && r.s.site) || "";
+  const chip = other ? (x ? '<span class="chip warn" title="이 견적을 다른 기기에서 더 새로 저장해 바깥 보관함에 맡겨 두었습니다. ‘열기’를 누르면 그 내용을 받아 엽니다">다른 기기에서 더 새로 저장함 · 열면 그 내용</span>' : '<span class="chip warn" title="회사 컴퓨터가 꺼져 있는 동안 다른 기기에서 저장해 바깥 보관함에 맡겨 둔 견적입니다. ‘열기’를 누르면 받아서 이어 쓸 수 있고, 회사 컴퓨터가 켜지면 저절로 올라갑니다">다른 기기에서 저장 · 긴급 모드</span>') : '<span class="chip ok" title="이 기기에서 바깥 보관함에 올린 견적입니다">바깥 보관함에 올림</span>';
+  return `<li data-q="${esc([client, site, s.region, s.manager].filter(Boolean).join(" ").toLowerCase())}"><b>${esc(client || "(고객명 없음 · 열면 보입니다)")}</b><span class="note">${esc(site)}</span>${s.draft ? '<span class="chip warn">임시저장</span>' : ""}${cur ? '<span class="chip ok">지금 쓰는 견적</span>' : ""}${chip}${s.kind ? `<span class="chip">${esc(s.kind)} v${esc(s.ver || 1)}</span>` : ""}${s.total ? `<span class="chip">${won(s.total)}원</span>` : ""}<span class="note">${esc(fmtAt(it.a))}</span>${s.by && SRV && SRV.me && s.by !== SRV.me.name ? `<span class="chip">${esc(s.by)} 저장</span>` : ""}<span class="spacer"></span>
+    <button class="btn sm${s.draft ? " primary" : ""}" data-boxopen="${esc(it.e)}">${s.draft ? "이어 쓰기" : "열기"}</button>${x ? `<button class="btn sm" data-open="${esc(x.id)}" title="이 기기에 있던 (옛) 내용을 엽니다">이 기기 내용 열기</button>` : ""}</li>` }
 function savedRowHtml(r) {
+  if (r.bx) return boxRowHtml(r);                     // (v116)
   const by = s => s && s.savedBy && SRV && SRV.me && s.savedBy !== SRV.me.name ? `<span class="chip" title="마지막으로 저장한 사람">${esc(s.savedBy)} 저장</span>` : "";
   if (!r.x) { const s = r.s, cur = s.id === E.id, ok = `${esc(s.owner)}|${esc(s.id)}`;
     return `<li data-q="${esc([s.client, s.site, s.region, s.manager].filter(Boolean).join(" ").toLowerCase())}"><b>${esc(s.client || "(고객명 없음)")}</b><span class="note">${esc(s.site || "")}</span>${s.draft ? '<span class="chip warn">임시저장</span>' : ""}${cur ? '<span class="chip ok">지금 쓰는 견적</span>' : ""}<span class="chip">${esc(s.kind)} v${esc(s.ver)}</span><span class="chip">${won(s.total || 0)}원</span><span class="note">${esc(fmtAt(s.savedAt))}</span>${by(s)}<span class="spacer"></span>
@@ -7771,8 +7898,10 @@ function savedRowHtml(r) {
   const pv = SRV && SRV.token ? srvMap(PEND_K, x.id) : null, pend = r.pend || !!(pv && (pv === "?" || pv === pendWho() || pendWho() === "?"));   // (v104) 사본 목록이 없을 때(꺼짐)도 ‘올릴 견적’ 표시를 보인다
   const F = SRV ? markOf(FAIL_K, x.id) : null, C = SRV ? markOf(CLASH_K, x.id) : null;   // (v104) 회사가 받지 않음 · 다른 곳과 겹쳐 올리지 않음
   const bx = pend && SRV ? boxOf(x.id) : null;   // (v105) 바깥 보관함에 올렸는가
-  const pc = bx && bx.st === "up" ? `<span class="chip ok" title="잠가서 바깥 보관함에 올려 두었습니다. 회사 컴퓨터가 켜지면 회사 저장소로 가져갑니다 — 이 기기를 다시 열지 않아도 됩니다">바깥 보관함에 올림 · ${boxSay()}</span>`
+  const pc = bx && bx.st === "clash" ? `<span class="chip warn" title="이 기기에서 고친 내용을 바깥 보관함에 올리려 했는데, 그 사이 다른 기기에서 같은 견적을 고쳐 올렸습니다. 이 기기의 내용은 그대로 있습니다 — 다른 기기의 내용을 불러오거나, 내 것을 새 번호의 사본으로 올려 주세요">다른 기기에서 고친 것과 겹침 · 확인 필요</span>`   // (v116)
+    : bx && bx.st === "up" ? `<span class="chip ok" title="잠가서 바깥 보관함에 올려 두었습니다. 회사 컴퓨터가 켜지면 회사 저장소로 가져갑니다 — 이 기기를 다시 열지 않아도 됩니다">바깥 보관함에 올림 · ${boxSay()}</span>`
     : bx && bx.st === "local" ? `<span class="chip warn" title="바깥 보관함에 올리지 못했습니다. 회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 올라갑니다">이 기기에만 있음 · ${BOX_WHY[bx.why] || "보관함에 못 올림"}</span>`
+    : SRV && !SRV.down && srvMap("sido_srv_slow", x.id) ? '<span class="chip warn" title="회사 컴퓨터는 켜져 있는데 대답이 늦어 아직 올리지 못했습니다. 이 화면을 열어 두면 잠시 뒤 저절로 올라갑니다">회사 컴퓨터의 대답이 늦습니다 · 잠시 뒤 저절로 올라갑니다</span>'   // (.117) 꺼진 것이 아니다
     : '<span class="chip warn" title="회사 컴퓨터가 켜져 있을 때 이 기기에서 프로그램을 열어야 회사에 올라갑니다">아직 이 기기에만 있음 · 회사 컴퓨터가 켜졌을 때 이 기기에서 열면 올라감</span>';
   const mk = F ? `<span class="chip warn" title="${esc(F.why || "")} — 이 견적은 이 기기에만 있습니다. 관리자에게 알려 주세요">회사에 안 올라감 · 이 기기에만 있음</span>`
     : C ? `<span class="chip warn" title="${esc(whoSay(C.by))} ${esc(fmtAt(C.at))}에 저장한 더 새 내용이 회사에 있어 이 기기의 내용을 올리지 않았습니다. 열어서 ‘저장’을 누르면 어느 쪽을 남길지 고를 수 있습니다">겹침 · 확인 필요 (이 기기 내용은 안 올라감)</span>` : "";
@@ -7781,12 +7910,13 @@ function savedRowHtml(r) {
     : pend ? pc
     : r.ahead ? '<span class="chip warn" title="이 기기에서 고친 내용이 회사에는 아직 올라가지 않았습니다. 열어서 ‘저장’을 누르면 올라갑니다">회사에 아직 안 올라감</span>'
     : !s && !mk ? '<span class="chip" title="이 기기에만 있는 견적입니다. 열어서 ‘저장’이나 ‘임시저장’을 누르면 회사에도 보관되어 다른 기기에서도 보입니다">이 기기에만 있음</span>' : "");
-  const open = v ? `<button class="btn sm${v.draft ? " primary" : ""}" data-srvopen="${ok}" data-sync="1">${v.draft ? "이어 쓰기" : "열기"}</button>` : savedOpenBtn(x) + (r.both && !cur ? `<button class="btn sm" data-srvopen="${ok}" title="다른 기기나 관리자가 고쳐 저장한 내용을 엽니다. 이 기기에서 고친 내용은 이 줄에 그대로 남습니다">다른 곳에서 고친 내용 열기</button>` : "");
+  const open = (v ? `<button class="btn sm${v.draft ? " primary" : ""}" data-srvopen="${ok}" data-sync="1">${v.draft ? "이어 쓰기" : "열기"}</button>` : savedOpenBtn(x) + (r.both && !cur ? `<button class="btn sm" data-srvopen="${ok}" title="다른 기기나 관리자가 고쳐 저장한 내용을 엽니다. 이 기기에서 고친 내용은 이 줄에 그대로 남습니다">다른 곳에서 고친 내용 열기</button>` : ""))
+    + (bx && bx.st === "clash" ? `<button class="btn sm" data-boxopen="${esc(x.id)}" data-keepmine="1" title="다른 기기에서 고친 내용을 받아 엽니다. 이 기기의 내용은 ‘(내가 고치던 것)’으로 따로 남습니다">그 내용 불러오기</button><button class="btn sm" data-boxcopy="${esc(x.id)}" title="이 기기의 내용을 새 번호의 사본으로 바깥 보관함에 올립니다">내 것을 사본으로 올리기</button>` : "");   // (v116) 겹침
   return `<li data-q="${esc([info.client, info.site, x.info.region, x.info.manager].filter(Boolean).join(" ").toLowerCase())}"><b>${esc(info.client || "(고객명 없음)")}</b><span class="note">${esc(info.site || "")}</span>${v ? (v.draft ? '<span class="chip warn">임시저장</span>' : "") : savedChips(x)}${st}<span class="chip">${esc(info.kind)} v${esc(info.ver)}</span><span class="chip">${won((v ? v.total : x.total) || 0)}원</span><span class="note">${esc(fmtAt(v ? v.savedAt : x.savedAt))}</span>${by(v || (s && !r.ahead && !r.pend ? s : null))}<span class="spacer"></span>
     ${open}<button class="btn sm" data-dup="${x.id}">복제</button><button class="btn sm danger" data-rm="${x.id}"${s && stfMerge() && !SRV.down ? ` data-rmsrv="${ok}"` : ""}>삭제</button></li>`;
 }
 function renderSaved() {
-  renderMove(); renderSrv();                           // 옮기기 칸을 먼저 만들어 둔다 → 실장 화면의 ‘고객에게 보낸 견적’(srvTail)이 목록과 옮기기 칸 사이에 놓인다
+  renderMove(); renderSrv(); if (SRV && SRV.down) boxMine();   // (v116) 긴급 모드: 다른 기기에서 저장한 것 (10초에 한 번까지)                           // 옮기기 칸을 먼저 만들어 둔다 → 실장 화면의 ‘고객에게 보낸 견적’(srvTail)이 목록과 옮기기 칸 사이에 놓인다
   const rows = savedRows(), old = $("#savedQ"), q0 = old ? old.value : "", wait = !!(SRV && SRV.token && SRV.me && SRV.me.role === "staff" && !SRV.down && !SRV.list);
   $("#savedList").innerHTML = savedHead() + (wait ? '<li class="note">회사에 보관된 내 견적을 불러오는 중…</li>' : "") + (rows.length ? `<li><input type="search" id="savedQ" placeholder="고객명 · 주소 · 지역으로 찾기 (저장된 견적 ${rows.length}건)" style="flex:1 1 100%"></li>` + rows.map(savedRowHtml).join("") : wait ? "" : `<li class="note">저장된 견적이 없습니다. 견적 합계의 ‘저장’이나 ‘임시저장’을 누르면 여기에 쌓입니다.</li>`);
   if (q0 && $("#savedQ")) { const i = $("#savedQ"); i.value = q0; i.dispatchEvent(new Event("input", { bubbles: true })) }   // 찾던 말은 목록을 다시 그려도 남긴다
