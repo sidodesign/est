@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-12-06.118"
+const APP_VER = "2026-12-06.119"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -191,6 +191,10 @@ function docRows(ls) {                               // 실장 화면에서는 �
 /* (v118) 상세견적서 ‘견적서에서 수정’에서 줄마다 고친 품명 · 규격·비고 = E.dtx[줄 key] = { n, t } — 그 견적에서만 · 고객 문서에 적은 그대로 나간다 (금액과 상관없음) */
 const dtxOf = l => { try { return (l && E && E.dtx && E.dtx[l.key]) || null } catch (e) { return null } };
 const docNm = l => { const t = dtxOf(l); return t && t.n ? t.n : custName(l.docName || aliasOf(l.name)) };
+/* (v119) 타일 줄의 위치 글에 벽 · 바닥(발코니는 앞 · 뒷)을 붙인다 — 화면 · 문서에 찍는 글만 (줄 자료의 spaceName · key 는 그대로) */
+const TILE_SIDE = { wallTile: "벽", wallTile2: "벽", wallTile3: "벽", floorTile: "바닥", floorTile2: "바닥", floorTile3: "바닥", entTile: "바닥", entWall: "벽", kitTile: "벽", balTile: "바닥", balTile2: "바닥", balWall: "벽", balWall2: "벽" };
+const locTxt = l => { const sp = String((l && l.spaceName) || ""), sd = l && !l.extra && TILE_SIDE[l.lid]; if (!sd || !sp || sp.includes(sd)) return sp;
+  const pre = /^bal(Tile|Wall)2$/.test(l.lid) ? "뒷 " : /^bal(Tile|Wall)$/.test(l.lid) ? "앞 " : ""; return (sp === "발코니" ? pre + sp : sp) + " " + sd };
 const custU = l => l.lump || l.unit === "인" ? "식" : l.unit;   // (v106) 고객 문서의 단위: 1식 묶음 · 인건비(n 식)는 ‘식’
 const custLine = l => (t => t && t.t !== undefined ? String(t.t) : null)(dtxOf(l)) ?? (l.extra ? (l.noteSpec ? custText(l.note) : String(l.note || "")) :   // (v106) 단가표 품목의 규격에서 온 설명은 공사 줄처럼 거른다 · 실장이 적은 비고는 그대로
  l.set ? "" : custText([aliasOf(l.name) !== l.name ? custName(l.name) : "", l.note].filter(Boolean).join(" / ")));
@@ -687,6 +691,7 @@ function flwCalc(V, au, q, on, man) {                   // { 딸린 줄 id: { v 
     F[id] = { v, vAll, vBy, v0, big: live, act: v !== v0, au0: Object.fromEntries(r.big.map(b => [b, au[b] || 0])) } }
   return F }
 function lnLoc(l, S) { return l.locDoc && l.locIds && S ? ((S.list.find(s => s.id === l.locIds[0]) || {}).name || l.loc || "") : (l.loc || "") }   // 견적서 ‘위치’ 칸: 욕실마다 나눈 타일 줄은 그 욕실 이름
+const ZERO_OUT = new Set(["balTile", "balLight", "elastic"]);   // (v119) 새 견적 1,440가지(평형 3 × 공사 유형 5 × 발코니 0~3 × 욕실 1~3 × 방 1~4 × 드레스룸)에서 ‘수량 0 · 0원’으로 나오던 줄
 function computeLines(S, lines, errors) {
   const V = lineVars(S); FLW_LAST = (Object.values(V)[0] || {})._flw || {};
   for (const [sk, rows] of Object.entries(D.stepLines)) for (const l of rows) {
@@ -700,6 +705,7 @@ function computeLines(S, lines, errors) {
     let auto0 = auto; const fwL = (V[sk]._flw || {})[l.id], fwOn = !!(fwL && fwL.act && wq === null && !mq); if (fwOn) { auto0 = fwL.v0; auto = fwL.v }   // (v114) 큰 줄을 따라간 자동 수량 (포함 내역의 비율은 원래 자동 수량 기준)
     const qty = st.q !== undefined && st.q !== "" ? +st.q : auto;
     if (l.hideZero && !(qty > 0)) continue;   // 다른 줄에 포함돼 0이 되는 줄은 견적에 올리지 않는다 (예: 강마루를 고르면 바닥 작업비)
+    if (ZERO_OUT.has(l.id) && !(auto > 0) && (st.q === undefined || st.q === "")) continue;   // (v119) 그 집에 해당이 없어 자동 수량이 0 인 줄(발코니가 없는 집의 발코니 타일·조명·탄성코트)은 견적서에 0원 줄로 올리지 않는다 — 실장이 수량을 직접 넣은 줄(0 포함)은 그대로 · hideZero 는 품목 창의 ‘빠진 품목’에서도 줄을 감춰 쓰지 않았다
     const bom = l.bom;
     if (bom && bom.mode === "replace" && st.p !== undefined && st.p !== "") {   // 실장이 1식 금액을 정한 묶음: 금액은 그 값, 포함 내역(수량)은 자동으로 풀어 적는다
       const det = bom.items.map(b => { let a = 0; try { a = r1(+ev(b.qty, v)) } catch (e) {} return { name: b.name, qty: a, unit: (byName[b.name] || {}).unit || "", note: "" } }).filter(d => d.qty > 0);
@@ -4883,16 +4889,16 @@ function capSave(name, data, okMsg) { if (!DL_CAP) return false;
   DL_CAP.save({ filename: name, data }).then(() => toast(okMsg || "파일을 저장했습니다.")).catch(e => { const c = e && e.code; if (c === "declined") return; toast(c === "rate_limited" ? "저장 확인 창이 이미 떠 있습니다. 그 창에서 허용해 주세요." : "이 주소에서는 주인과 같은 조직으로 클로드에 로그인한 사람만 파일을 받을 수 있습니다. ‘엑셀용 복사’로 엑셀에 붙여 넣거나, 한 파일 판·바탕화면 바로가기로 열면 엑셀·PDF 저장이 됩니다.") });
   return true }
 function printFile() {                                // 게시 주소: 인쇄 창을 띄울 수 없으므로, 견적서를 인쇄용 파일로 받아서 연 뒤 ‘PDF로 저장’
-  let css = ""; for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) css += r.cssText + "\n" } catch (e) { } }
-  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>견적서 ${esc(E.info.client || "")}</title><style>${css}\nbody{background:#fff!important;margin:0;padding:12px}.dbtn,.dadd,.docbar{display:none!important}@media print{body{padding:0!important}@page{margin:10mm;@top-left{content:""}@bottom-right{content:counter(page) " / " counter(pages);font-size:9px;color:#888}}}</style></head><body><main><section class="view" id="view-doc"><div id="docView">${$("#docView").innerHTML}</div></section></main><script>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)})<\/script></body></html>`;
+  let css = ""; for (const sh of document.styleSheets) { if (sh.ownerNode && sh.ownerNode.id === "bqCss" && !bqOn()) continue; try { for (const r of sh.cssRules) css += r.cssText + "\n" } catch (e) { } }
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>견적서 ${esc(E.info.client || "")}</title>${bqOn() ? `<link rel="stylesheet" href="${BQ_FONT}">` : ""}<style>${css}\nbody{background:#fff!important;margin:0;padding:12px}.dbtn,.dadd,.docbar{display:none!important}@media print{body{padding:0!important}@page{margin:10mm;@top-left{content:""}@bottom-right{content:counter(page) " / " counter(pages);font-size:9px;color:#888}}}</style></head><body><main><section class="view" id="view-doc"><div id="docView">${$("#docView").innerHTML}</div></section></main><script>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)})<\/script></body></html>`;
   return capSave(`견적서_${(E.info.client || "고객").replace(/[\\/:*?"<>|]/g, "")}_${kindTag()}v${E.info.ver}_인쇄용.html`, html, "인쇄용 파일을 저장했습니다. 그 파일을 열면 인쇄 창이 뜹니다. ‘PDF로 저장’을 고르세요.") }
 function download(name, text, type) { if (capSave(name, text)) return; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 500) }
 async function copyTsv() {
   const rows = [["공정", "위치", "품명", "규격·비고", "구분", "수량", "단위", "단가", "금액"].join("\t")];
-  for (const p of PROCS) for (const l of docRows(R.lines.filter(l => l.proc === p))) rows.push([PROC_LABEL[p], l.spaceName, docNm(l), custLine(l), l.kind, l.lump ? 1 : l.qty, custU(l), l.lump ? l.amt : l.price, l.amt].join("\t"));
+  for (const p of PROCS) for (const l of docRows(R.lines.filter(l => l.proc === p))) rows.push([PROC_LABEL[p], locTxt(l), docNm(l), custLine(l), l.kind, l.lump ? 1 : l.qty, custU(l), l.lump ? l.amt : l.price, l.amt].join("\t"));
   rows.push(["", "", "공사원가", "", "", "", "", "", R.sum].join("\t"), ["", "", "기업이윤", "", "", "", "", "", R.biz].join("\t"), ["", "", "공사비 합계(VAT 별도)", "", "", "", "", "", R.net].join("\t"), ["", "", "총 합계(VAT 포함)", "", "", "", "", "", R.total].join("\t"));
   if ((R.opt || []).length || (R.cmp || []).length) rows.push("", [(R.opt || []).length ? `옵션 · 비교 견적 (위 합계에 포함되지 않음 · 줄마다의 금액은 부가세 전 · 아래 합계 줄 참고)` : "옵션 · 비교 견적 (위 합계에 포함되지 않음 · VAT 별도)"].join("\t"));
-  for (const l of R.opt || []) rows.push([PROC_LABEL[l.proc] || l.proc, l.spaceName, "[옵션] " + l.name, l.film ? "" : l.note, l.kind, l.qty, l.unit, l.price, l.amt].join("\t"));
+  for (const l of R.opt || []) rows.push([PROC_LABEL[l.proc] || l.proc, locTxt(l), "[옵션] " + l.name, l.film ? "" : l.note, l.kind, l.qty, l.unit, l.price, l.amt].join("\t"));
   if ((R.opt || []).length) for (const [n, , , v] of optAllRows()) rows.push(["", "", n, "", "", "", "", "", v].join("\t"));
   for (const c of R.cmp || []) rows.push(["", "", "[비교] " + aliasOf(c.label), `${aliasOf(c.from)} 대신 ${aliasOf(c.to)}`, "", "", "", c.diff, c.net].join("\t"));
   { const inc = docInclude(D.doc || {}), exc = docExclude(D.doc || {}); if (inc.length || exc.length) rows.push("", ...(inc.length ? ["포함: " + inc.join(" / ")] : []), ...(exc.length ? ["불포함(별도): " + exc.join(" / ")] : [])) }   // (v118) 특기사항의 포함 · 불포함도 견적서 · 엑셀과 같게
@@ -4945,7 +4951,7 @@ function docRowEdit(l, markNo) {
   const k = esc(l.key), st = docMain(l) ? (E.ln || {})[l.lid] || {} : {}, nOk = dtxOk(l);
   const rs = !l.extra && (l.edited || (l.manualPrice !== undefined && l.manualPrice !== "" && !l.costInput) || !!dtxOf(l) || !!st.pk || +st.pl > 0);
   const plOk = docMain(l) && l.lump && !l.set && !l.costInput && !l.tbd, bd = docMain(l) ? baseAmts() : {}, chip = bd._ok ? dltChip(curAmt(l.lid) - (bd[l.lid] || 0)) : "";
-  return `<tr><td><button type="button" class="dbtn" data-dx="${k}" title="이 항목 빼기">✕</button>${rs ? `<button type="button" class="dbtn r" data-dr="${k}" title="원래대로 (품명 · 비고 · 수량 · 단가)">↺</button>` : ""}<span class="dloc">${esc(l.spaceName)}</span>${markNo[l.lid] ? ` <span class="mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}</td>`
+  return `<tr><td><button type="button" class="dbtn" data-dx="${k}" title="이 항목 빼기">✕</button>${rs ? `<button type="button" class="dbtn r" data-dr="${k}" title="원래대로 (품명 · 비고 · 수량 · 단가)">↺</button>` : ""}<span class="dloc">${esc(locTxt(l))}</span>${markNo[l.lid] ? ` <span class="mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}</td>`
     + `<td data-th="품명">${l.extra && !l.it ? `<textarea rows="1" class="dn" data-dn="${k}" placeholder="항목 이름">${esc(l.name)}</textarea>` : nOk ? `<textarea rows="1" class="dn" data-dnm="${k}" placeholder="품명" title="견적서에 나가는 품명 (이 견적에서만)">${esc(docNm(l))}</textarea>` : esc(docNm(l))}</td>`
     + `<td data-th="규격·비고">${nOk || l.extra ? `<textarea rows="1" class="dtx" data-dnt="${k}" placeholder="규격·비고" title="견적서에 나가는 규격·비고 (이 견적에서만)">${esc(custLine(l))}</textarea>` : esc(custLine(l))}</td><td>${esc(l.kind)}</td>`
     + `<td class="r" data-th="수량"><input class="de" type="number" step="any" data-dq="${k}" value="${l.qty}"></td><td data-th="단위">${l.extra && !l.it ? `<input class="de u" data-du="${k}" value="${esc(l.unit)}">` : esc(l.unit)}</td>`
@@ -5007,7 +5013,7 @@ function optDoc() {                                  // 상세견적서: 옵션 
   const sg = d => (d > 0 ? "+" : "−") + won(Math.abs(d));
   return `<h2 style="margin-top:22px">비교견적 · 선택 공사 (별도)</h2><p class="note">${o.length ? optIntro(c.length) : "아래 금액은 위 총 공사금액에 <b>포함되지 않았습니다.</b> 고르시면 그만큼 더해지거나 바뀝니다. (VAT 별도)"}</p>
     <table class="detail"><thead><tr><th>구분</th><th>품명</th><th>규격·비고</th><th class="r">수량</th><th>단위</th><th class="r">단가</th><th class="r">금액</th></tr></thead><tbody>`
-    + o.map(l => `<tr><td>선택(별도)${l.spaceName && l.spaceName !== "공통공사" ? " · " + esc(l.spaceName) : ""}</td><td>${esc(docNm(l))}</td><td>${esc(l.film ? "" : custLine(l))}</td><td class="r">${l.lump ? 1 : l.qty}</td><td>${esc(custU(l))}</td><td class="r">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</td><td class="r">${l.tbd ? "-" : won(l.amt)}</td></tr>`).join("")
+    + o.map(l => `<tr><td>선택(별도)${l.spaceName && l.spaceName !== "공통공사" ? " · " + esc(locTxt(l)) : ""}</td><td>${esc(docNm(l))}</td><td>${esc(l.film ? "" : custLine(l))}</td><td class="r">${l.lump ? 1 : l.qty}</td><td>${esc(custU(l))}</td><td class="r">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</td><td class="r">${l.tbd ? "-" : won(l.amt)}</td></tr>`).join("")
     + (o.length ? optAllRows().map(([n, v, b]) => `<tr class="ps optall"><td colspan="6" class="r">${b ? "<b>" + n + "</b>" : n}</td><td class="r">${b ? "<b>" + v + "</b>" : v}</td></tr>`).join("") : "")
     + c.map(x => `<tr><td>비교</td><td>${esc(aliasOf(x.label))}</td><td>${esc(aliasOf(x.from))} 대신 ${esc(aliasOf(x.to))}</td><td></td><td></td><td class="r">${sg(x.diff)}</td><td class="r">${won(x.net)}</td></tr>`).join("")
     + (c.length ? `<tr class="ps"><td colspan="7" class="note" style="text-align:left">비교 줄: ‘단가’ 칸은 지금 견적과의 차이, ‘금액’ 칸은 그렇게 바꿨을 때의 공사비 합계입니다.</td></tr>` : "") + "</tbody></table>";
@@ -5039,7 +5045,7 @@ function docOptsDraw() {                              // 상세견적서 화면 
     ${BIZ_PICK.length ? bizRowHtml() : ""}
     <div><b>견적 유효기간</b> <input type="date" id="validIn" value="${esc(vt)}" style="margin-left:6px;width:auto;display:inline-block;min-width:170px"> <span class="note">까지 · 기본은 견적일(${esc(E.info.date || "")})에서 한 달</span>${own ? ` <button type="button" class="btn ghost sm" data-validreset>↺ 한 달로</button>` : ""}</div>
     <div><b>견적서 메모</b> <span class="note">${E.memo ? "적어 둔 메모가 있습니다 · " : ""}견적서 맨 뒤 ‘특기사항’에 나갑니다. 적는 칸은 이 화면 맨 아래에 있습니다.</span> <button type="button" class="btn ghost sm" data-memogo>메모 적으러 가기 ↓</button></div>
-    <div><b>포함 · 불포함</b> <span class="note">${E.docIx ? "이 견적에서 고친 내용이 있습니다 · " : "기본 양식 그대로입니다 · "}견적서 맨 뒤 ‘특기사항’에 나갑니다.</span> <button type="button" class="btn ghost sm" data-dixgo>포함·불포함 고치러 가기 ↓</button></div>
+    <div><b>포함 · 불포함</b> <span class="note">${E.docIx ? "이 견적에서 고친 내용이 있습니다 · " : "기본 양식 그대로입니다 · "}견적서 맨 뒤 ‘특기사항’(고객용 틀은 ‘꼭 확인해 주세요’)에 나갑니다.</span> <button type="button" class="btn ghost sm" data-dixgo>포함·불포함 고치러 가기 ↓</button></div>
     <div class="note">인쇄하면 견적서만 찍힙니다(이 칸 · 단추 · 인터넷 주소 · 날짜는 찍히지 않고, 쪽 번호만 오른쪽 아래에 작게 나옵니다).</div></div>`;
 }
 /* (v118) ‘포함 · 불포함 고치기’ 칸 — 견적서 아래(메모 칸 위) · 인쇄되지 않는다. 줄마다 글 칸 + 빼기 · ＋ 줄 추가 · ↺ 기본 양식으로 */
@@ -5082,8 +5088,322 @@ document.addEventListener("click", ev0 => { const t = ev0.target, b = t.closest 
   docOptsDraw.open = false; if (b.dataset.dur) E.info.dur = b.dataset.dur; else delete E.info.dur; save(); renderDoc() });
 document.addEventListener("input", ev0 => { const el = ev0.target; if (el.id !== "durIn") return; const v = el.value.trim(); if (v) E.info.dur = v; else delete E.info.dur; save(); renderDoc.keep = true; try { renderDoc() } finally { renderDoc.keep = false } });
 document.addEventListener("change", ev0 => { const el = ev0.target; if (el.id !== "validIn") return; const v = el.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v !== addMonth(E.info.date, 1)) E.info.validTo = v; else delete E.info.validTo; save(); renderDoc() });
+/* (v119) 고객용 견적서 틀 — 사용자(2026-12-06): “견적서 틀도 너무 기본형인데 디자인업체처럼 견적서틀도 디자인이 들어가야되 · … 고객이 이 견적서를 보고 궁금한게 절대없어야 하는데 이견적서는 B2B 업체용 느낌이야 · 우린 B2C 소비자 상대로 하는데”
+   → 시안 B(흰 바탕) 틀을 고른 뒤 “차콜로 해줘”. 표시만 바꾼다: 금액은 표 틀과 같은 값(R · docRows)을 그대로 쓰고, 견적 자료에 새 칸을 만들지 않는다(틀 고르기는 그 기기 설정 sido_doc_tpl).
+   ‘견적서에서 수정’을 켜면 표 틀(v118)로 고치고, 끄면 고르던 틀로 돌아온다. 글은 어느 견적에서도 참인 것만 — 자주 묻는 것 · 말 풀이는 그 견적서 글에 그 말이 실제로 나올 때만 넣는다.
+   색은 아래 .bqd 한 줄의 CSS 변수(--bq-*)로만 정한다 — 색을 바꾸려면 그 줄만 고친다. */
+const BQ_KEY = "sido_doc_tpl";
+const bqTpl = () => store.get(BQ_KEY, "cust") === "table" ? "table" : "cust";
+const bqOn = () => !DOC_EDIT && bqTpl() === "cust";
+const BQ_WHAT = {   // 공정마다 ‘무엇을 하나요’ — 어느 견적에서도 참인 일반 설명만 (자재 종류·개수·곳은 넣지 않는다)
+  가설: "본 공사를 시작하기 전의 준비와, 공사하는 동안 공용 공간과 집 안을 보호하는 일을 모은 공정입니다.",
+  철거: "새로 바꿀 자리의 기존 마감재와 설비를 뜯어내는 공정입니다. 무엇을 뜯는지는 아래 줄마다 적었습니다.",
+  설비: "물이 오가는 배관과 방수처럼, 마감 속에 묻혀 나중에는 보이지 않게 되는 일을 먼저 해 두는 공정입니다.",
+  창호: "창문(샷시)과 유리처럼 집의 바깥과 맞닿는 창을 다루는 공정입니다.",
+  목공: "나무 각재와 석고보드 등으로 벽·천장의 바탕과 몰딩 같은 마감 틀을 만드는 공정입니다.",
+  전기: "조명 · 스위치 · 콘센트처럼 전기와 관련된 것을 다루는 공정입니다.",
+  도어: "방문 · 욕실문 · 중문처럼 문과 관련된 것을 다루는 공정입니다.",
+  타일: "타일을 붙이는 공정입니다. 타일과 타일 사이의 틈은 줄눈으로 메웁니다.",
+  욕실: "변기 · 세면대 · 수전 같은 욕실 기구와 욕실 마감을 다루는 공정입니다.",
+  바닥: "거실 · 방 등의 바닥재를 까는 공정입니다.",
+  도배: "벽이나 천장에 벽지를 바르는 공정입니다.",
+  필름: "문 · 문틀이나 가구 등의 겉면에 무늬 시트(인테리어 필름)를 붙이는 공정입니다.",
+  가구: "주방 가구나 수납장처럼 치수에 맞춰 짜 넣는 가구를 다루는 공정입니다.",
+  기타: "앞의 공정에 넣기 어려운 마무리 작업과 공사 중에 필요한 일들을 모은 공정입니다." };
+const BQ_FAQ = [   // 공정 카드의 ‘자주 묻는 것’ — p: 이 공정 카드에서만(null = 어느 카드든) · re: 그 카드 글에 이 말이 있을 때 · f: 그 카드의 줄 모양으로 정하는 것
+  { p: ["가설"], re: /보양/, q: "보양이 뭔가요?", a: "공사하는 동안 공사와 상관없는 곳(엘리베이터 · 복도 · 집 안 바닥 등)이 다치거나 더러워지지 않게 미리 덮어 두는 일입니다." },
+  { p: ["가설", "철거", "기타"], re: /사다리차/, q: "사다리차는 왜 쓰나요?", a: "큰 자재를 올리거나 뜯어낸 것을 내릴 때, 엘리베이터 대신 창밖으로 오르내리는 장비입니다." },
+  { p: ["설비", "욕실"], re: /방수/, q: "방수는 왜 하나요?", a: "타일과 줄눈만으로는 물이 완전히 막히지 않아 아래층으로 샐 수 있어서, 마감 전에 물이 스며들지 않는 막을 만듭니다." },
+  { p: ["목공"], re: /몰딩/, q: "몰딩이 뭔가요?", a: "벽과 천장, 벽과 바닥처럼 면과 면이 만나는 자리에 두르는 긴 띠입니다. 모서리를 깔끔하게 덮어 줍니다." },
+  { p: ["전기"], re: /매입등|다운라이트/, q: "매입등이 뭔가요?", a: "천장 밖으로 튀어나오지 않고 천장 속에 묻어 다는 작은 등입니다. 다운라이트라고도 합니다." },
+  { p: ["도어"], re: /중문/, q: "중문은 왜 다나요?", a: "현관과 집 안 사이에 문을 한 번 더 달아 바람 · 소음 · 먼지를 막고, 현관에서 집 안이 바로 들여다보이지 않게 합니다." },
+  { p: ["타일", "욕실"], re: /덧방/, q: "덧방이 뭔가요?", a: "기존 타일을 뜯지 않고 그 위에 새 타일을 붙이는 방식입니다. 뜯는 일이 줄어드는 대신 벽과 바닥이 조금 두꺼워집니다." },
+  { p: ["타일"], re: /줄눈/, q: "줄눈이 뭔가요?", a: "타일과 타일 사이의 가느다란 틈을 메운 선입니다. 틈으로 물과 때가 들어가는 것을 막아 줍니다." },
+  { p: ["타일"], f: "box", q: "타일 수량이 넓이보다 넉넉한 까닭은요?", a: "타일은 벽과 바닥 모양에 맞춰 잘라 쓰므로 쓸 수 없는 자투리가 생깁니다. 그만큼 여유를 두어 준비합니다." },
+  { p: ["욕실"], re: /도기/, q: "도기가 뭔가요?", a: "흙을 구워 만든 욕실 기구로, 변기와 세면대가 대표적입니다." },
+  { p: ["욕실", "가구"], re: /수전/, q: "수전이 뭔가요?", a: "수도꼭지를 말합니다." },
+  { p: ["바닥"], re: /장판|강마루/, q: "장판과 강마루는 뭐가 다른가요?", a: "장판은 넓은 비닐 바닥재를 펴서 까는 것이고, 강마루는 길쭉한 판을 바닥에 하나씩 붙이는 단단한 마루입니다." },
+  { p: ["도배"], f: "dpBig", q: "도배 평수가 집 평수보다 큰 까닭은요?", a: "도배 평수는 바닥 넓이가 아니라 벽지를 바르는 벽 · 천장의 넓이라서 집 평수보다 큽니다." },
+  { p: ["도배"], re: /초배/, q: "초배지가 뭔가요?", a: "벽지를 바르기 전에 바탕에 먼저 바르는 속 종이입니다. 벽지가 들뜨지 않고 이음매가 덜 보이게 합니다." },
+  { p: ["도배"], re: /실크/, q: "실크 벽지는 어떤 벽지인가요?", a: "종이 위에 비닐 막을 입힌 벽지로, 겉이 매끈하고 때를 닦아 내기 쉽습니다." },
+  { p: ["필름"], re: /필름/, q: "필름은 페인트와 뭐가 다른가요?", a: "필름은 겉면에 붙이는 무늬 시트이고, 페인트는 칠하는 것입니다." },
+  { p: ["가구"], re: /상부장|하부장/, q: "상부장 · 하부장이 뭔가요?", a: "주방 가구에서 벽 위쪽에 다는 장이 상부장, 아래쪽 장이 하부장입니다." },
+  { p: ["기타"], re: /탄성코트/, q: "탄성코트가 뭔가요?", a: "발코니 벽과 천장 등에 뿌려 바르는, 조금 늘어나는 두툼한 칠입니다." },
+  { p: ["기타"], re: /실리콘/, q: "실리콘 마감은 왜 하나요?", a: "틈으로 물과 바람이 드나드는 것을 막고 이음매를 깔끔하게 하려고 틈을 메웁니다." },
+  { p: null, f: "py", q: "‘평’은 얼마만 한 넓이인가요?", a: "1평은 약 3.3㎡입니다. 1㎡는 가로 · 세로 1m인 네모의 넓이입니다." },
+  { p: null, f: "sik", q: "‘1식’은 무슨 뜻인가요?", a: "낱개로 세기 어려운 일을 ‘이 일 한 벌’로 묶어 적은 것입니다." },
+  { p: null, re: /부자재/, q: "부자재가 뭔가요?", a: "접착제 · 실리콘 · 전선처럼 겉으로 잘 보이지 않지만 시공에 꼭 드는 작은 재료입니다." }];
+const BQ_UNIT = { BOX: "상자 수", M: "길이 (미터)", m: "길이 (미터)", EA: "낱개 수", 자: "길이 — 1자는 약 30cm", 틀: "문 한 세트 (문틀과 문짝)", 칸: "욕실 · 발코니 한 곳", 회: "횟수", 롤: "벽지 두루마리 수", 본: "긴 자재의 개수", 조: "한 벌 (세트) 수", 세트: "한 벌 (세트) 수" };
+const BQ_GLOSS = [   // 말 풀이 — 그 견적서 글에 실제로 나온 말만 넣는다 (금액 없음)
+  ["식", "sik", "낱개로 세지 않고 그 일 전체를 한 묶음으로 친다는 뜻입니다. ‘1식’은 ‘이 일 한 벌’이라는 뜻입니다."],
+  ["평 · ㎡", /평|㎡/, "넓이를 재는 말입니다. 1평은 약 3.3㎡이고, 1㎡는 가로 · 세로 1m인 네모의 넓이입니다."],
+  ["○○각 (타일)", /\d{3,4}\s*각/, "타일 한 변의 길이를 mm로 적은 것입니다. 600각은 한 변이 600mm인 타일입니다."],
+  ["보양", /보양/, "공사하는 동안 엘리베이터 · 복도 · 집 안을 덮어 보호하는 일입니다."],
+  ["감리", /감리/, "공사가 제대로 되고 있는지 단계마다 확인하는 일입니다."],
+  ["덧방", /덧방/, "기존 타일을 뜯지 않고 그 위에 새 타일을 붙이는 방식입니다."],
+  ["몰딩", /몰딩/, "면과 면이 만나는 모서리에 두르는 긴 띠입니다."],
+  ["걸레받이", /걸레받이/, "벽과 바닥이 만나는 벽 아래쪽에 두르는 띠입니다."],
+  ["각재", /각재/, "벽 · 천장의 바탕 틀을 짜는 가늘고 긴 나무입니다."],
+  ["석고보드", /석고보드/, "석고를 종이로 감싼 판으로, 벽과 천장의 바탕에 씁니다."],
+  ["매입등 (다운라이트)", /매입등|다운라이트/, "천장 속에 묻어 다는 작은 등입니다."],
+  ["방수", /방수/, "욕실 바닥과 벽 등에 물이 스며들지 않는 막을 만드는 일입니다."],
+  ["줄눈", /줄눈/, "타일과 타일 사이의 틈을 메운 선입니다."],
+  ["젠다이", /젠다이/, "욕실 벽 앞에 턱처럼 만들어 물건을 올려 둘 수 있게 한 선반 자리입니다."],
+  ["도기", /도기/, "변기 · 세면대처럼 흙을 구워 만든 욕실 기구입니다."],
+  ["수전", /수전/, "수도꼭지입니다."],
+  ["중문", /중문/, "현관과 집 안 사이에 한 번 더 다는 문입니다."],
+  ["재료분리대", /재료분리대/, "바닥재가 바뀌는 자리에 대는 가는 띠입니다."],
+  ["샷시", /샷시|새시/, "창문의 틀과 창짝을 함께 이르는 말입니다."],
+  ["실크 벽지", /실크/, "종이 위에 비닐 막을 입힌 벽지로, 때를 닦아 내기 쉽습니다."],
+  ["초배지", /초배/, "벽지 밑에 먼저 바르는 속 종이입니다."],
+  ["필름", /필름/, "문 · 가구 겉에 붙이는 무늬 시트입니다."],
+  ["탄성코트", /탄성코트/, "발코니 벽과 천장 등에 뿌려 바르는, 조금 늘어나는 두툼한 칠입니다."],
+  ["실리콘", /실리콘/, "틈에 짜 넣으면 말랑하게 굳는 틈 메움재입니다."],
+  ["상부장 · 하부장", /상부장|하부장/, "주방 가구에서 벽 위쪽 장이 상부장, 아래쪽 장이 하부장입니다."],
+  ["부자재", /부자재/, "접착제 · 실리콘 · 전선처럼 겉으로 잘 보이지 않지만 꼭 드는 작은 재료입니다."],
+  ["예치금", /예치금/, "관리사무소가 공사 전에 맡아 두는 돈입니다 (단지마다 다릅니다)."],
+  ["하자이행보증증권", /보증증권/, "공사 뒤 하자보수를 보증 기관이 보증하는 증권입니다."],
+  ["기업이윤", /기업이윤/, "공사를 처음부터 끝까지 책임지고 관리하는 데 드는 비용입니다."],
+  ["절사", /절사/, "합계의 끝자리를 덜어 내 그만큼 덜 받는 것입니다."],
+  ["부가세", /부가세/, "공사 값에 붙는 세금입니다. ‘부가세 포함’은 세금이 이미 들어 있다는 뜻입니다."]];
+const BQ_ICO = {   // 직접 그린 간단한 선 그림 (이모지 쓰지 않음)
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M9 9.5c0-1.4 1.3-2 3-2s3 .7 3 2-1.3 1.8-3 2.3-3 1-3 2.3 1.3 2.2 3 2.2 3-.7 3-2"/><path d="M12 5.5v13"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.5L16 9.5"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M9 8h6"/>',
+  steps: '<path d="M4 19h4v-4h4v-4h4V7h4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', eq: '<path d="M5 9h14M5 15h14"/>' };
+const bqIco = (k, s) => `<svg class="bq-ico" width="${s || 22}" height="${s || 22}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BQ_ICO[k] || ""}</svg>`;
+const bqTxt = h => String(h).replace(/<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
+const bqNo = i => String(i + 1).padStart(2, "0");
+const bqLoc = l => !/^(공통공사|공통|전체|)$/.test(String(l.spaceName || "").trim());
+function bqRows(p) {                                  // 표 틀과 같은 줄 · 같은 순서 (docRows → 자재 · 부자재 · 노무 · 경비)
+  const KORD = ["자재", "부자재", "노무", "경비"]; const ls = docRows(R.lines.filter(l => l.proc === p));
+  const kinds = [...new Set(ls.map(l => l.kind))].sort((a, b) => (KORD.indexOf(a) + 9) % 9 - (KORD.indexOf(b) + 9) % 9);
+  return ls.sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+}
+function docB2C() {
+  const co = D.company || {}, doc = D.doc || {}, info = E.info || {}, kind = info.kind || "견적서", gaj = kind === "가견적";
+  const procs = PROCS.filter(p => R.lines.some(l => l.proc === p)), paid = procs.filter(p => R.byProc[p] && R.byProc[p].amt > 0);
+  const markNo = {}; planMarks().forEach(m => { if (m.lid) (markNo[m.lid] = markNo[m.lid] || []).push(m.n) });
+  const rowsOf = {}; procs.forEach(p => rowsOf[p] = bqRows(p));
+  const amt = p => (R.byProc[p] || { amt: 0 }).amt;
+  const terms = (doc.terms || []).map(String), inc = docInclude(doc), exc = docExclude(doc);
+  const pay = (doc.payment || []);
+  const GAJ = "본 금액은 현장 실측 전 가견적이며 확정 금액이 아닙니다. 현장 실측 후 확정 견적을 드리며, 확정 견적 금액이 계약 금액이 됩니다.";   // 표 틀의 가견적 안내와 같은 글
+  // 계약 조건의 ‘예외:’ 줄 — ①②③으로 나눈다 (못 나누면 계약 조건 목록에 그대로)
+  const exI = terms.findIndex(t => /^\s*예외\s*:/.test(t)); let exParts = null, exTail = "";
+  if (exI >= 0) { const body = terms[exI].replace(/^\s*예외\s*:\s*/, ""), parts = body.split(/\s*[①②③④⑤⑥⑦⑧⑨⑩]\s*/).map(s => s.trim()).filter(Boolean);
+    if (parts.length >= 2 || /[①②③]/.test(body)) { const m = parts[parts.length - 1].match(/^(.*?)\s+—\s+(.+)$/); if (m) { parts[parts.length - 1] = m[1]; exTail = m[2] } exParts = parts } }
+  const restTerms = exParts ? terms.filter((t, i) => i !== exI) : terms;
+  const hz = inc.find(s => /하자보수/.test(s)), bond = inc.some(s => /보증증권/.test(s));
+  // ① 표지
+  const pz = (D.presets2 || [])[E.preset] || {}, preset = pz.label || "", ptype = preset && !/직접/.test(preset) ? preset : "인테리어";
+  const titleW = /^(F|B)$/.test(pz.tag || "") ? "새집 만들기 제안" : "인테리어 공사 제안";
+  const top = paid.slice().sort((a, b) => amt(b) - amt(a)), topN = top.slice(0, top.length > 4 ? 3 : 4).map(p => PROC_LABEL[p]);
+  const lead = `${+E.py || ""}평 아파트 ${esc(ptype)}${top.length ? ` — ${topN.map(esc).join(" · ")}${top.length > topN.length ? ` 등 ${top.length}개 공정` : ` (${top.length}개 공정)`}` : ""}`;
+  const t0 = terms.find(t => /계약 금액/.test(t)), KN = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+  const exNote = exI < 0 ? "" : exParts ? ` (예외 ${KN[exParts.length] || exParts.length} 가지는 ‘꼭 확인해 주세요’에 적었습니다)` :" (예외는 ‘꼭 확인해 주세요’에 적었습니다)";
+  const sub = gaj ? GAJ : t0 ? t0 + exNote : "";
+  const house = `공급 ${E.py}평 (${R.S.supplyM2}㎡) · 전용 ${R.S.exclM2}㎡ · 방 ${E.rooms} · 욕실 ${E.baths}${bathDocTxt()} · 발코니 ${E.balconies}${+E.dress > 0 ? " · 드레스룸" : ""}${xspList().map(x => " · " + x.name).join("")}`;
+  const fin = ["floor", "paper"].map(id => { const m = R.lines.find(y => y.lid === id); return m ? docNm(m) : "" }).filter(Boolean).join(" · ");
+  const kv = [["현장", info.site], ["집 정보", house], ["기본 마감", fin], ["공사 기간", durTxt()], ["견적일", info.date], ["견적 유효기간", validTo() + "까지"], ["담당 실장", info.manager], ["회사 연락처", [co.tel, co.addr].filter(Boolean).join(" · ")]].filter(([, v]) => String(v || "").trim());
+  const cover = `<section class="bq-s bq-cover"><div class="bq-cvtop"><span class="bq-brand">${esc(co.name || "시도디자인")}</span><span class="bq-kind">${esc(kind)} · v${esc(info.ver || 1)}</span></div>
+    <div class="bq-cvmid">${info.site ? `<p class="bq-eye">${esc(info.site)}</p>` : ""}<h1 class="bq-cvh">${info.client ? `${esc(info.client)} 고객님을 위한<br>${titleW}` : titleW}</h1><p class="bq-lead">${lead}</p>
+    <div class="bq-total"><span class="bq-lbl">총 공사금액 <em>(부가세 포함)</em></span><span class="bq-amt"><span class="m" data-bqv="total">${won(R.total)}</span><small>원</small></span>${sub ? `<span class="bq-sub${gaj ? " warn" : ""}">${esc(sub)}</span>` : ""}</div></div>
+    <dl class="bq-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>`;
+  // ② 한눈에 보기 + 공간별 시공 면적 (표 틀과 같은 값 · 같은 안내 글)
+  const mx = Math.max(1, ...paid.map(amt));
+  const pct = p => { const v = Math.round(amt(p) * 100 / (R.sum || 1)); return v ? v + "%" : "1% 미만" };
+  const spacesUsed = R.S.list.filter(s => s.type !== "공통" && (D.stepLines || R.bySpace[s.id])), nMeas = spacesUsed.filter(s => s.measured).length;
+  const areaNote = `${nMeas && nMeas === spacesUsed.length ? "면적은 현장 실측 치수 기준입니다." : nMeas ? `${nMeas}개 공간은 실측 치수, 나머지는 평형 기준 추정치이며 실측 후 확정합니다.` : "면적은 평형 기준 추정치이며 실측 후 확정합니다."} 수량에는 시공에 필요한 여유분이 포함되어 있습니다.`;
+  const area = spacesUsed.length ? `<div class="bq-box bq-area"><h3>공간별 시공 면적</h3><table class="bq-pt"><thead><tr><th>공간</th><th class="bq-a">바닥 (㎡)</th><th class="bq-a">벽·천장 (㎡)</th><th class="bq-a">${D.stepLines ? "면적 기준" : "공사 금액"}</th></tr></thead><tbody>
+      ${spacesUsed.map(s => `<tr><td>${esc(s.name)}</td><td class="bq-a">${s.A}</td><td class="bq-a">${s.WT ? s.WT + " (타일)" : s.W}</td><td class="bq-a">${D.stepLines ? (s.measured ? "실측" : s.fit ? "도면에 그린 크기" : "평형 추정") : won((R.bySpace[s.id] || { amt: 0 }).amt)}</td></tr>`).join("")}
+      ${D.stepLines ? "" : `<tr><td>공통공사</td><td></td><td></td><td class="bq-a">${won((R.bySpace.common || { amt: 0 }).amt)}</td></tr>`}</tbody></table><p class="bq-note">${esc(areaNote)}</p></div>` : `<p class="bq-note">${esc(areaNote)}</p>`;
+  const over = `<section class="bq-s bq-over"><h2 class="bq-h">${bqIco("home")} 한눈에 보기 — 이번 공사에서 하는 일</h2>
+    <p class="bq-p">공정(공사를 나눈 갈래) ${paid.length}가지입니다. 공정마다의 금액은 <b>기업이윤 · 부가세 전</b> 금액이고, 막대는 금액이 가장 큰 공정을 기준으로 한 크기입니다.</p>
+    <div class="bq-pcs">${paid.map((p, i) => { const rs = rowsOf[p].slice().sort((a, b) => b.amt - a.amt), nm = [...new Set(rs.map(docNm))], sh = nm.slice(0, 4);
+      return `<div class="bq-pc"><div class="bq-pch"><span class="bq-no">${bqNo(i)}</span><b>${esc(PROC_LABEL[p])}</b><span class="bq-pca"><span class="m" data-bqv="proc:${p}">${won(amt(p))}</span><small>원</small></span></div>
+        <p>${sh.map(esc).join(" · ")}${nm.length > sh.length ? ` 등 ${nm.length}가지` : ""}</p><div class="bq-bar"><i style="width:${Math.max(2, Math.round(amt(p) * 1000 / mx) / 10)}%"></i></div><span class="bq-pct">공정 합계의 ${pct(p)}</span></div>` }).join("")}</div>
+    <div class="bq-pcsum"><span>공정 합계 <em>(기업이윤 · 부가세 전)</em></span><b><span class="m" data-bqv="sum">${won(R.sum)}</span><small>원</small></b></div>
+    ${area}</section>`;
+  // ④ 공정별 카드 — 줄과 줄 사이에서는 쪽을 넘어가도 된다(한 줄은 안 잘림) · 제목과 첫 줄 · 마지막 줄과 소계는 붙어 다닌다
+  const used = new Set();
+  const cards = procs.map(p => { const rs = rowsOf[p], idx = paid.indexOf(p), no = bqNo(idx >= 0 ? idx : paid.length + procs.filter(q => !paid.includes(q)).indexOf(p));
+    const rowH = rs.map(l => { const q = l.lump ? 1 : l.qty, u = custU(l), spec = custLine(l), det = (l.detail || []);
+      return `<tr><td class="bq-nm"><b>${esc(docNm(l))}</b>${bqLoc(l) ? ` <span class="bq-pos">${esc(locTxt(l))}</span>` : ""}${markNo[l.lid] ? ` <span class="bq-mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}${spec ? `<span class="bq-spec">${esc(spec)}</span>` : ""}${det.length ? `<span class="bq-inc">포함: ${det.map(d => { const dn = detailNote(d); return `${esc(d.name)} ${esc(d.qty)}${esc(d.unit)}${dn ? ` (${esc(dn)})` : ""}` }).join(" · ")}</span>` : ""}</td>
+        <td class="bq-q"><span class="m" data-bqv="q:${esc(l.key)}">${esc(q)}</span> ${esc(u)} × <span class="m" data-bqv="up:${esc(l.key)}">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</span></td><td class="bq-a"><span class="m" data-bqv="amt:${esc(l.key)}">${l.tbd ? "-" : won(l.amt)}</span></td></tr>` });
+    const txt = bqTxt(rowH.join("")) + (/타일|욕실/.test(p) ? " " + bathDocTxt() : "");
+    const flag = { box: rs.some(l => l.unit === "BOX"), dpBig: rs.some(l => l.unit === "평" && +l.qty > +E.py), py: rs.some(l => custU(l) === "평"), sik: rs.some(l => custU(l) === "식" && +(l.lump ? 1 : l.qty) === 1) };
+    const faqs = BQ_FAQ.filter(f => !used.has(f.q) && (!f.p || f.p.includes(p)) && (f.re ? f.re.test(txt) : flag[f.f])).sort((a, b) => (!!b.p - !!a.p)).slice(0, 2);
+    faqs.forEach(f => used.add(f.q));
+    const sikInc = rs.some(l => custU(l) === "식" && (l.detail || []).length);
+    const subRow = `<tr class="bq-subt"><td colspan="2">${esc(PROC_LABEL[p])} 소계</td><td class="bq-a"><span class="m" data-bqv="sub:${p}">${won(amt(p))}</span></td></tr>`;
+    return `<article class="bq-card"><div class="bq-ctop"><div class="bq-ch"><span class="bq-cno">${no}</span><h3>${esc(PROC_LABEL[p])}</h3><span class="bq-ca"><span><span class="m" data-bqv="proc:${p}">${won(amt(p))}</span><small>원</small></span><i>기업이윤 · 부가세 전</i></span></div>
+      ${BQ_WHAT[p] ? `<div class="bq-what"><h4>무엇을 하나요</h4><p>${esc(BQ_WHAT[p])}</p></div>` : ""}</div>
+      <table class="bq-lt"><thead><tr><th>품명 · 규격</th><th class="bq-q">수량 × 단가</th><th class="bq-a">금액</th></tr></thead>${rowH.length > 1 ? `<tbody class="bq-body">${rowH.slice(0, -1).join("")}</tbody>` : ""}<tbody class="bq-tail">${rowH.slice(-1).join("")}${subRow}</tbody></table>
+      ${faqs.length ? `<div class="bq-faq">${faqs.map(f => `<div class="bq-qa"><b>${esc(f.q)}</b><p>${esc(f.a)}${f.f === "sik" && sikInc ? " 들어 있는 것은 줄 아래 ‘포함’에 적었습니다." : ""}</p></div>`).join("")}</div>` : ""}</article>` }).join("");
+  const procSec = `<section class="bq-s bq-procs"><h2 class="bq-h">${bqIco("list")} 공정별로 자세히</h2><p class="bq-p">공정마다 하는 일과 들어가는 것입니다. 금액은 공정마다 <b>기업이윤 · 부가세 전</b> 금액입니다.</p>${cards}</section>`;
+  // ⑤ 선택(별도) 공사 · 비교견적 — 내용은 표 틀과 같다
+  const opt = optDoc(), optSec = opt ? `<section class="bq-s bq-opt">${opt}</section>` : "";
+  // ⑥ 금액 정리 + 돈 내는 때 (대금은 여기 한 곳에만)
+  const vr = Math.round((D.settings.vat ?? 0.1) * 1000) / 10;
+  const st = [["공정 합계 (기업이윤 · 부가세 전)", "공정마다의 금액을 모두 더한 것", R.sum, "sum", "", ""], ["기업이윤", "공사를 처음부터 끝까지 책임지고 관리하는 데 드는 비용 (아래 상자)", R.biz, "biz", "plus", ""],
+    ["절사", "합계의 끝자리를 덜어 낸 금액 — 그만큼 덜 받습니다", -R.cut, "cut", "minus", ""], ["공사비 합계 (기업이윤 포함 · 부가세 별도)", "위 세 줄로 계산한 금액", R.net, "net", "eq", "mid"],
+    ["부가세", `공사 값에 붙는 세금 (${vr}%)`, R.vat, "vat", "plus", ""], ["총 공사금액 (부가세 포함)", gaj ? "실측 전 가견적 금액입니다 — 현장 실측 후 확정 견적 금액이 계약 금액이 됩니다" : "계약하실 때의 금액입니다", R.total, "total", "eq", "fin"]];
+  const ps = profitItems();
+  const payH = pay.length ? `<h3 class="bq-h3">${bqIco("coin", 20)} 돈 내는 때</h3><ol class="bq-pay">${pay.map(([n, r, w2], i) => `<li><span class="bq-st">${i + 1}</span><b>${esc(n)}</b><span class="bq-pr">${esc(r)}%</span><span class="bq-pa"><span class="m" data-bqv="pay:${i}">${won(R.total * r / 100)}</span>원</span><span class="bq-pw">${esc(w2)}</span></li>`).join("")}</ol><p class="bq-note">금액은 위 총 공사금액(부가세 포함) 기준입니다.</p>` : "";
+  const money = `<section class="bq-s bq-money"><h2 class="bq-h">${bqIco("coin")} 금액 정리 — 총 공사금액이 나오기까지</h2>
+    <ol class="bq-stairs">${st.map(([n, d, v, k, ic, c]) => `<li class="${c}"><span class="bq-sn">${bqIco(ic || "list", 16)}</span><div><b>${n}</b><p>${d}</p></div><span class="bq-sv"><span class="m" data-bqv="${k}">${won(v)}</span><small>원</small></span></li>`).join("")}</ol>
+    ${payH}
+    ${ps.length ? `<div class="bq-box"><h3>기업이윤에 들어 있는 것</h3><ul class="bq-ul">${ps.map(([n, t]) => `<li><b>${esc(n)}</b>${t ? ` — ${esc(t)}` : ""}</li>`).join("")}</ul></div>` : ""}</section>`;
+  // ⑦ 꼭 확인해 주세요
+  const exBox = exParts ? `<div class="bq-box bq-warn"><h3>추가 비용이 생길 수 있는 경우</h3><ol class="bq-ex">${exParts.map((s, i) => `<li><span class="bq-en">${"①②③④⑤⑥⑦⑧⑨⑩"[i] || i + 1}</span>${esc(s)}</li>`).join("")}</ol>${exTail ? `<p class="bq-p">${esc(exTail)}</p>` : ""}</div>` : "";
+  const listBox = (t, a, cls) => a.length ? `<div class="bq-box ${cls}"><h3>${t}</h3><ul class="bq-ul">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  const check = `<section class="bq-s bq-check"><h2 class="bq-h">${bqIco("check")} 꼭 확인해 주세요</h2>
+    ${inc.length || exc.length ? `<div class="bq-two">${listBox("들어 있는 것", inc, "bq-in")}${listBox("들어 있지 않은 것", exc, "bq-out")}</div>` : ""}
+    ${exBox}${hz ? `<div class="bq-box"><h3>하자보수</h3><p class="bq-p">${esc(hz)}</p>${bond ? `<p class="bq-p">하자이행보증증권은 필요 시 교부합니다.</p>` : ""}</div>` : ""}
+    ${restTerms.length ? `<div class="bq-box"><h3>계약 조건</h3><ul class="bq-ul">${restTerms.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+    ${E.memo ? `<div class="bq-box"><h3>메모</h3><p class="bq-p" style="white-space:pre-wrap">${esc(E.memo)}</p></div>` : ""}</section>`;
+  // ⑨ 다음 순서 + 서명 (계약 조건 · 대금 조건 · 가견적 안내에 있는 말로만)
+  const payAt = re => pay.filter(([, , w2]) => re.test(String(w2))).map(([n, r, w2]) => `${n} ${r}% (${w2})`);
+  const nx = gaj ? [["현장 실측 · 확정 견적", "현장 실측 후 확정 견적을 드립니다.", []], ["계약", "확정 견적 내용을 확인하신 뒤 계약합니다.", payAt(/계약/)]] : [["계약", "견적 내용을 확인하신 뒤 계약합니다.", payAt(/계약/)]];
+  const tm = terms.find(t => /자재 미팅/.test(t)); if (tm) nx.push(["자재 미팅", tm, []]);
+  nx.push(["착공", "공사를 시작합니다.", payAt(/착공/)], ["준공", "공사를 마치고 최종 확인합니다.", [...payAt(/최종|준공/), ...(hz ? [hz] : [])]]);
+  const next = `<section class="bq-s bq-next"><h2 class="bq-h">${bqIco("steps")} 다음 순서</h2><ol class="bq-nx n${nx.length}">${nx.map(([n, d, pp], i) => `<li><span class="bq-st">${i + 1}</span><b>${n}</b><p>${esc(d)}</p>${pp.map(s => `<p class="bq-pw">${esc(s)}</p>`).join("")}</li>`).join("")}</ol>
+    <div class="bq-sign"><div><span>발주자</span><b>${esc(info.client)}</b><i>(인)</i></div><div><span>시공사</span><b>${esc(co.name || "")}</b><i>(인)</i></div></div></section>`;
+  // ⑧ 말 풀이 — 위 글에 실제로 나온 말만
+  const body = cover + over + planDocPage() + procSec + optSec + money + check;
+  const txt = bqTxt(body), units = new Set(R.lines.map(custU));
+  const gl = BQ_GLOSS.filter(([, t]) => t === "sik" ? units.has("식") : t.test(txt)).map(([n, , d]) => [n, d]);
+  const un = Object.keys(BQ_UNIT).filter(u => units.has(u)); if (un.length) gl.splice(Math.min(2, gl.length), 0, ["단위", un.map(u => `${u} = ${BQ_UNIT[u]}`).join(" · ")]);
+  const gloss = gl.length ? `<section class="bq-s bq-gloss"><h2 class="bq-h">${bqIco("book")} 말 풀이 — 견적서에 나온 말</h2><dl class="bq-gls">${gl.map(([n, d]) => `<div><dt>${esc(n)}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl></section>` : "";
+  return `<div class="bqd">${body}${gloss}${next}</div>`;
+}
+const BQ_FONT = "https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&display=swap";   // 제목 명조 글꼴(무료) — 닿지 못하면 Batang · 기본 명조 · 본문 글꼴로 떨어진다
+function bqFont() { try { if (!/^https?:$/.test(location.protocol) || document.getElementById("bqFont")) return; const l = document.createElement("link"); l.id = "bqFont"; l.rel = "stylesheet"; l.href = BQ_FONT; document.head.appendChild(l) } catch (e) { } }
+function bqBar() {                                    // ‘② 상세견적서’ 단추 줄의 ‘견적서 틀: 고객용 | 표’
+  const bar = document.querySelector("#view-doc .docbar"); if (!bar) return; let g = bar.querySelector(".bqtpl");
+  if (!g) { g = document.createElement("span"); g.className = "bqtpl"; const ed = bar.querySelector("[data-act='docedit']"); bar.insertBefore(g, ed || null) }
+  const t = bqTpl(); g.innerHTML = `<b>견적서 틀</b><span class="cmpch"><button type="button" data-doctpl="cust" aria-pressed="${t === "cust" && !DOC_EDIT}"${DOC_EDIT ? ' disabled title="고치는 동안에는 표 틀입니다 · ‘수정 끝내기’를 누르면 돌아옵니다"' : ""}>고객용</button><button type="button" data-doctpl="table" aria-pressed="${t === "table" || DOC_EDIT}">표</button></span>`;
+}
+document.addEventListener("click", ev0 => { const b = ev0.target.closest && ev0.target.closest("[data-doctpl]"); if (!b || b.disabled) return; store.set(BQ_KEY, b.dataset.doctpl); renderDoc() });
+document.head.insertAdjacentHTML("beforeend", `<style id="bqCss">
+.bqtpl{display:inline-flex;align-items:center;gap:6px;margin:0 4px}.bqtpl .cmpch{display:inline-flex;gap:4px}.bqtpl button{min-height:36px;font-size:14px}
+#docView .bqd{--bq-ink:#2B2B2B;--bq-ink2:#4A4744;--bq-mute:#6B6661;--bq-accent:#2E2B28;--bq-on:#FFFFFF;--bq-bg:#FFFFFF;--bq-tint:#F5F4F2;--bq-line:#DEDBD6;--bq-hfont:"Noto Serif KR","Noto Serif CJK KR","Nanum Myeongjo","Batang","AppleMyungjo",serif}
+#docView .bqd{display:flex;flex-direction:column;gap:16px;color:var(--bq-ink);font-size:15px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+#docView .bqd *{box-sizing:border-box}
+#docView .bqd .m{font-variant-numeric:tabular-nums}
+#docView .bq-s{background:var(--bq-bg);border:1px solid var(--bq-line);border-radius:8px;padding:34px 38px;max-width:900px;width:100%;margin:0 auto}
+#docView .bq-h{font-family:var(--bq-hfont);font-size:24px;line-height:1.35;font-weight:700;margin:0 0 10px;padding:0;border:0;display:flex;gap:10px;align-items:center;color:var(--bq-ink)}
+#docView .bq-h3{font-size:17px;margin:22px 0 8px;display:flex;gap:8px;align-items:center}
+#docView .bq-ico{flex:none;color:var(--bq-accent)}
+#docView .bq-p{margin:0 0 10px;color:var(--bq-ink2)}#docView .bq-note{font-size:13px;color:var(--bq-mute);margin:6px 0 0}
+#docView .bqd small{font-size:.6em;font-weight:400;margin-left:3px}#docView .bqd em{font-style:normal;color:var(--bq-mute);font-weight:400;font-size:.88em}
+#docView .bq-cover{border-top:12px solid var(--bq-accent);padding:40px 44px 34px;display:flex;flex-direction:column}
+#docView .bq-cvtop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+#docView .bq-brand{font-size:20px;font-weight:700;letter-spacing:.3em;color:var(--bq-accent)}#docView .bq-kind{font-size:14px;color:var(--bq-mute)}
+#docView .bq-cvmid{margin-top:56px}#docView .bq-eye{font-size:15px;color:var(--bq-mute);margin:0}
+#docView .bq-cvh{font-family:var(--bq-hfont);font-size:40px;line-height:1.3;font-weight:700;margin:10px 0 14px;text-align:left;letter-spacing:0;color:var(--bq-accent)}
+#docView .bq-lead{font-size:17px;color:var(--bq-ink2);margin:0}
+#docView .bq-total{margin-top:40px;border-top:2px solid var(--bq-accent);padding-top:16px;display:flex;flex-direction:column;gap:4px}
+#docView .bq-lbl{font-size:16px;color:var(--bq-ink2)}#docView .bq-amt{font-size:52px;font-weight:700;line-height:1.15;color:var(--bq-accent)}#docView .bq-amt small{font-size:22px}
+#docView .bq-sub{font-size:14px;color:var(--bq-ink2)}#docView .bq-sub.warn{border:1px solid var(--bq-accent);border-radius:6px;padding:8px 12px;margin-top:6px;color:var(--bq-ink)}
+#docView .bq-kv{margin:44px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:12px 28px;border-top:1px solid var(--bq-line);padding-top:16px}
+#docView .bq-kv div{display:flex;flex-direction:column;min-width:0}#docView .bq-kv dt{font-size:13px;color:var(--bq-mute)}#docView .bq-kv dd{margin:0;font-size:15px}
+#docView .bq-pcs{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:6px}
+#docView .bq-pc{border:1px solid var(--bq-line);border-radius:8px;padding:10px 14px 8px;background:var(--bq-bg);break-inside:avoid}
+#docView .bq-pch{display:flex;align-items:baseline;gap:8px}#docView .bq-no{font-size:13px;font-weight:700;color:var(--bq-mute)}#docView .bq-pch b{font-size:16px}
+#docView .bq-pca{margin-left:auto;font-weight:700;font-size:16px;white-space:nowrap}
+#docView .bq-pc p{font-size:13.5px;color:var(--bq-ink2);line-height:1.45;margin:2px 0 6px}
+#docView .bq-bar{height:6px;background:var(--bq-tint);border-radius:3px;overflow:hidden}#docView .bq-bar i{display:block;height:100%;background:var(--bq-accent);border-radius:3px}
+#docView .bq-pct{font-size:12.5px;color:var(--bq-mute)}
+#docView .bq-pcsum{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;border-top:2px solid var(--bq-accent);margin-top:14px;padding-top:10px;font-size:16px}#docView .bq-pcsum b{font-size:24px}
+#docView .bq-pay{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+#docView .bq-pay li{border:1px solid var(--bq-line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:1px;break-inside:avoid}
+#docView .bq-st{width:24px;height:24px;border-radius:50%;background:var(--bq-accent);color:var(--bq-on);font-size:12px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#docView .bq-pay b{font-size:15px;margin-top:4px}#docView .bq-pr{font-size:13px;font-weight:700;color:var(--bq-ink2)}#docView .bq-pa{font-size:15px;font-weight:700}#docView .bq-pw{font-size:13px;color:var(--bq-mute);margin:0}
+#docView .bq-card{border:1px solid var(--bq-line);border-radius:10px;padding:16px 18px;margin-top:14px;break-inside:avoid;page-break-inside:avoid}
+#docView .bq-ch{display:flex;align-items:center;gap:10px;border-bottom:2px solid var(--bq-accent);padding-bottom:8px;flex-wrap:wrap}
+#docView .bq-cno{font-size:13px;font-weight:700;color:var(--bq-on);background:var(--bq-accent);border-radius:5px;padding:1px 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#docView .bq-ch h3{font-family:var(--bq-hfont);font-size:20px;margin:0}
+#docView .bq-ca{margin-left:auto;text-align:right;font-weight:700;font-size:20px;display:flex;flex-direction:column;line-height:1.2}#docView .bq-ca i{font-style:normal;font-size:12px;font-weight:400;color:var(--bq-mute)}
+#docView .bq-what{margin:10px 0 8px}#docView .bq-what h4{font-size:13.5px;margin:0 0 2px;color:var(--bq-mute);font-weight:700}#docView .bq-what p{margin:0;color:var(--bq-ink2)}
+#docView table.bq-lt,#docView table.bq-pt{width:100%;border-collapse:collapse;margin:6px 0 0;font-size:14.5px}
+#docView .bq-lt th,#docView .bq-pt th{font-size:12.5px;color:var(--bq-mute);font-weight:400;text-align:left;background:none;border:0;border-bottom:1px solid var(--bq-accent);padding:4px 6px}
+#docView .bq-lt td,#docView .bq-pt td{border:0;border-bottom:1px solid var(--bq-line);padding:6px;vertical-align:top;color:var(--bq-ink)}
+#docView .bq-lt .bq-q{text-align:right;white-space:nowrap;width:27%}#docView .bq-lt .bq-a,#docView .bq-pt .bq-a{text-align:right;white-space:nowrap;width:17%;font-weight:600}
+#docView .bq-nm b{font-weight:600}
+#docView .bq-pos,#docView .bq-mk{display:inline-block;font-size:12px;color:var(--bq-ink2);border:1px solid var(--bq-line);border-radius:4px;padding:0 6px;line-height:1.5;margin-left:2px}
+#docView .bq-spec,#docView .bq-inc{display:block;font-size:13px;color:var(--bq-mute);line-height:1.4}#docView .bq-inc{color:var(--bq-ink2)}
+#docView .bq-lt tr.bq-subt td{border-top:1.5px solid var(--bq-accent);border-bottom:0;font-weight:700;padding-top:6px}
+#docView .bq-faq{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#docView .bq-qa{background:var(--bq-tint);border-radius:8px;padding:9px 12px}#docView .bq-qa b{font-size:14px}#docView .bq-qa p{font-size:13.5px;color:var(--bq-ink2);margin:2px 0 0;line-height:1.5}
+#docView .bq-opt h2{font-family:var(--bq-hfont);font-size:22px;border:0;padding:0;margin:0 0 8px}#docView .bq-opt .note{font-size:14px;color:var(--bq-ink2)}
+#docView .bq-opt table.detail{font-size:14px}#docView .bq-opt th{background:var(--bq-tint);border-color:var(--bq-line)}#docView .bq-opt td{border-color:var(--bq-line)}#docView .bq-opt .ps td{background:var(--bq-tint)}
+#docView .bq-stairs{list-style:none;margin:6px 0 0;padding:0}
+#docView .bq-stairs li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 14px;border-bottom:1px solid var(--bq-line)}
+#docView .bq-sn{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--bq-accent);color:var(--bq-accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+#docView .bq-stairs b{font-size:16px}#docView .bq-stairs p{font-size:13.5px;color:var(--bq-mute);margin:0}
+#docView .bq-sv{font-size:20px;font-weight:600;white-space:nowrap;text-align:right}
+#docView .bq-stairs .mid{background:var(--bq-tint)}
+#docView .bq-stairs .fin{border:2px solid var(--bq-accent);border-radius:10px;margin-top:10px}#docView .bq-stairs .fin .bq-sv{font-size:30px;font-weight:700;color:var(--bq-accent)}
+#docView .bq-box{border:1px solid var(--bq-line);border-radius:10px;padding:14px 18px;margin:14px 0 0;break-inside:avoid}
+#docView .bq-box h3{font-size:16px;margin:0 0 6px}#docView .bq-box.bq-warn{border:1.5px solid var(--bq-accent)}
+#docView .bq-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}#docView .bq-two .bq-box{margin-top:0}
+#docView .bq-ul{list-style:none;margin:0;padding:0}#docView .bq-ul li{padding:6px 0 6px 16px;border-bottom:1px dashed var(--bq-line);position:relative;font-size:14.5px}
+#docView .bq-ul li:last-child{border:0}#docView .bq-ul li::before{content:"";position:absolute;left:3px;top:15px;width:6px;height:6px;border-radius:50%;background:var(--bq-accent);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#docView .bq-out .bq-ul li::before{background:none;border:1.5px solid var(--bq-mute);width:5px;height:5px}
+#docView .bq-ex{list-style:none;margin:0 0 6px;padding:0}#docView .bq-ex li{display:flex;gap:8px;padding:4px 0;font-size:14.5px}#docView .bq-en{color:var(--bq-accent);font-weight:700}
+#docView .bq-gls{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:4px 0 0}
+#docView .bq-gls div{padding:8px 0;border-bottom:1px solid var(--bq-line);break-inside:avoid}#docView .bq-gls dt{font-weight:700;font-size:15px;color:var(--bq-accent)}#docView .bq-gls dd{margin:0;font-size:14px;color:var(--bq-ink2)}
+#docView .bq-nx{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+#docView .bq-nx li{border:1px solid var(--bq-line);border-radius:10px;padding:12px 14px;break-inside:avoid}#docView .bq-nx b{display:block;font-size:16px;margin:6px 0 2px}#docView .bq-nx p{font-size:14px;color:var(--bq-ink2);margin:0}#docView .bq-nx p.bq-pw{color:var(--bq-mute);font-size:13px;margin-top:4px}
+#docView .bq-sign{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
+#docView .bq-sign div{border:1px solid var(--bq-accent);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:6px;min-height:120px}
+#docView .bq-sign span{font-size:13px;color:var(--bq-mute)}#docView .bq-sign b{font-size:18px}#docView .bq-sign i{font-style:normal;margin-top:auto;text-align:right;color:var(--bq-mute);font-size:14px}
+#docView .bqd .page{max-width:900px}#docView .bqd .page h2{border-left-color:var(--bq-accent)}#docView .bqd .page th{background:var(--bq-tint)}#docView .bqd .page th,#docView .bqd .page td{border-color:var(--bq-line)}#docView .bqd .mk{background:var(--bq-accent);color:var(--bq-on)}
+@media screen and (max-width:760px){#docView .bq-s{padding:24px 20px}#docView .bq-cover{padding:28px 20px 24px}#docView .bq-cvmid{margin-top:32px}#docView .bq-cvh{font-size:30px}#docView .bq-amt{font-size:40px}
+ #docView .bq-kv,#docView .bq-pcs,#docView .bq-faq,#docView .bq-two,#docView .bq-gls,#docView .bq-sign{grid-template-columns:1fr}#docView .bq-kv{margin-top:28px}}
+@media screen and (max-width:560px){#docView .bqd{font-size:16px}#docView .bq-s{padding:20px 14px}#docView .bq-h{font-size:21px}#docView .bq-cvh{font-size:27px}#docView .bq-amt{font-size:36px}
+ #docView table.bq-lt,#docView .bq-lt tbody{display:block;width:100%}#docView .bq-lt thead{display:none}
+ #docView .bq-lt tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--bq-line)}#docView .bq-lt td{display:block;border:0;padding:0;width:auto!important;min-width:0}
+ #docView .bq-lt td.bq-nm{grid-column:1/-1}#docView .bq-lt .bq-q{text-align:left;white-space:normal;font-size:15px;color:var(--bq-ink2)}#docView .bq-lt tr.bq-subt{border-bottom:0;border-top:1.5px solid var(--bq-accent)}#docView .bq-lt tr.bq-subt td{border:0}#docView .bq-pt .bq-a{white-space:normal}#docView .bq-pt td,#docView .bq-pt th{padding:5px 4px}
+ #docView .bq-spec,#docView .bq-inc,#docView .bq-pw,#docView .bq-qa p,#docView .bq-stairs p,#docView .bq-pc p{font-size:15px}
+ #docView .bq-stairs li{grid-template-columns:30px minmax(0,1fr);gap:4px 10px}#docView .bq-sv{grid-column:2;text-align:left}#docView .bq-stairs .fin .bq-sv{font-size:26px}
+ #docView .bq-ch h3{font-size:19px}#docView .bq-ca{margin-left:0;text-align:left;width:100%}
+ #docView .bq-opt table.detail,#docView .bq-opt table.detail tbody{display:block;width:100%}#docView .bq-opt table.detail thead{display:none}
+ #docView .bq-opt table.detail tr{display:flex;flex-wrap:wrap;gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--bq-line)}#docView .bq-opt table.detail td{border:0;padding:0;white-space:normal;text-align:left;background:none}
+ #docView .bq-opt table.detail tr:not(.ps) td:nth-child(2){flex:1 1 100%;font-weight:600}#docView .bq-opt table.detail tr:not(.ps) td:nth-child(3){flex:1 1 100%;font-size:14px}
+ #docView .bq-opt table.detail tr:not(.ps) td:nth-child(4)::before{content:"수량 ";color:var(--bq-mute)}#docView .bq-opt table.detail tr:not(.ps) td:nth-child(6)::before{content:"단가 ";color:var(--bq-mute)}#docView .bq-opt table.detail tr:not(.ps) td:nth-child(7)::before{content:"금액 ";color:var(--bq-mute)}
+ #docView .bq-opt table.detail tr.ps{justify-content:space-between}#docView .bq-opt table.detail tr.ps td{flex:0 1 auto}#docView .bq-opt table.detail td:empty{display:none}}
+@media screen and (min-width:761px),print{#docView .bq-nx.n5{grid-template-columns:repeat(6,1fr)}#docView .bq-nx.n5 li{grid-column:span 2}#docView .bq-nx.n5 li:nth-child(n+4){grid-column:span 3}}
+@page bq{size:A4}
+@media print{#view-doc #docView:has(.bqd){display:block}#docView .bqd{display:block;font-size:11pt;page:bq}#docView .bq-s{border:0;border-radius:0;padding:0;max-width:none;margin:0}
+ #docView .bq-cover{min-height:252mm;break-after:page;page-break-after:always;padding:14mm 12mm 10mm;border-top:10mm solid var(--bq-accent);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ #docView .bq-s+.bq-s{margin-top:7mm}#docView .bq-procs>.bq-p{break-after:avoid;page-break-after:avoid}#docView .bq-procs>.bq-card:first-of-type .bq-lt tbody:first-of-type tr:first-child{break-before:avoid;page-break-before:avoid}#docView .bq-h3,#docView .bq-h{break-after:avoid;page-break-after:avoid}#docView .bq-pay,#docView .bq-nx,#docView .bq-sign,#docView .bq-pcsum{break-inside:avoid;page-break-inside:avoid}
+ #docView .bqd .page{break-after:auto;page-break-after:auto;margin-top:7mm}#docView .bqd .page>h2,#docView .bqd .page>h3,#docView .bqd .page>p.note{break-after:avoid;page-break-after:avoid}#docView .bqd .page .plangrid figure,#docView .bqd .page .pmx tr{break-inside:avoid;page-break-inside:avoid}
+ #docView .bq-card{margin-top:8px;padding:8px 12px 10px}#docView .bq-ch{padding-bottom:4px}#docView .bq-ch h3{font-size:14pt}#docView .bq-ca{font-size:13pt}#docView .bq-what{margin:5px 0 3px}#docView .bq-what p{font-size:10.5pt}
+ #docView .bq-lt td{padding:3px 6px}#docView .bq-lt th{padding:2px 6px}#docView .bq-faq{gap:6px;margin-top:6px}#docView .bq-qa{padding:5px 9px}#docView .bq-qa b{font-size:10pt}
+ #docView .bq-pc{padding:6px 10px 5px}#docView .bq-pcs{gap:7px 10px}#docView .bq-box{padding:9px 14px;margin-top:10px}#docView .bq-ul li{padding:3px 0 3px 16px;font-size:10.5pt}#docView .bq-ul li::before{top:10px}#docView .bq-stairs li{padding:9px 12px}
+ #docView .bq-gls div{padding:5px 0}#docView .bq-gls dd{font-size:10pt}#docView .bq-lt{font-size:10.5pt}#docView .bq-spec,#docView .bq-inc,#docView .bq-qa p,#docView .bq-pw,#docView .bq-pct{font-size:9.5pt}
+ #docView .bq-pc p,#docView .bq-stairs p{font-size:10pt}#docView .bq-amt{font-size:40pt}#docView .bq-cvh{font-size:30pt}#docView .bq-h{font-size:18pt}
+ #docView .bq-bar i,#docView .bq-qa,#docView .bq-stairs .mid{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+#docView .bqd small{font-size:max(14px,.6em)}#docView .bqd em{font-size:max(14px,.88em)}
+#docView .bq-kind,#docView .bq-kv dt,#docView .bq-no,#docView .bq-pct,#docView .bq-note,#docView .bq-pr,#docView .bq-pw,#docView .bq-ca i,#docView .bq-what h4,#docView .bq-lt th,#docView .bq-pt th,#docView .bq-pos,#docView .bq-mk,#docView .bq-spec,#docView .bq-inc,#docView .bq-stairs p,#docView .bq-sign span,#docView .bq-cno,#docView .bq-st,#docView .bq-sub,#docView .bq-pc p,#docView .bq-nx p.bq-pw,#docView .bq-opt .detail td:nth-child(3),#docView .bq-opt table.detail th{font-size:14px}
+#docView .bq-what p,#docView table.bq-lt,#docView table.bq-pt,#docView .bq-qa b,#docView .bq-qa p,#docView .bq-gls dd,#docView .bq-nx p,#docView .bq-ul li,#docView .bq-ex li,#docView .bq-p,#docView .bq-kv dd,#docView .bq-eye,#docView .bq-opt .note,#docView .bq-opt table.detail{font-size:15px}
+#docView .bqd .page{font-size:15px}#docView .bqd .page .note,#docView .bqd .page h3,#docView .bqd .plangrid figcaption,#docView .bqd .plangrid .note,#docView .bqd .pmx th,#docView .bqd .page th{font-size:14px}
+@media print{#docView .bqd small,#docView .bqd em,#docView .bq-kind,#docView .bq-kv dt,#docView .bq-no,#docView .bq-pct,#docView .bq-note,#docView .bq-pr,#docView .bq-pw,#docView .bq-ca i,#docView .bq-what h4,#docView .bq-lt th,#docView .bq-pt th,#docView .bq-pos,#docView .bq-mk,#docView .bq-spec,#docView .bq-inc,#docView .bq-stairs p,#docView .bq-sign span,#docView .bq-cno,#docView .bq-st,#docView .bq-pc p,#docView .bq-nx p.bq-pw,#docView .bq-opt .detail td:nth-child(3),#docView .bqd .page .note,#docView .bqd .page h3,#docView .bqd .plangrid figcaption,#docView .bqd .plangrid .note,#docView .bqd .pmx th,#docView .bqd .page th,#docView .bq-opt table.detail th{font-size:9.5pt}
+ #docView .bq-what p,#docView table.bq-lt,#docView table.bq-pt,#docView .bq-qa b,#docView .bq-qa p,#docView .bq-gls dd,#docView .bq-nx p,#docView .bq-ul li,#docView .bq-ex li,#docView .bq-p,#docView .bq-kv dd,#docView .bq-eye,#docView .bq-opt .note,#docView .bq-opt table.detail,#docView .bq-opt table.detail td,#docView .bqd .page,#docView .bq-sub{font-size:10.5pt}
+ #docView .bq-card{break-inside:auto;page-break-inside:auto}#docView .bq-ctop{break-inside:avoid;page-break-inside:avoid;break-after:avoid;page-break-after:avoid}#docView .bq-lt thead{display:table-header-group;break-after:avoid}
+ #docView .bq-lt tr{break-inside:avoid;page-break-inside:avoid}#docView .bq-lt tbody.bq-tail{break-inside:avoid;page-break-inside:avoid}#docView .bq-faq,#docView .bq-qa{break-inside:avoid;page-break-inside:avoid}#docView .bq-faq{break-before:avoid;page-break-before:avoid}
+ #docView .bq-box,#docView .bq-pc,#docView .bq-stairs li,#docView .bq-gls div,#docView .bq-pt tr{break-inside:avoid;page-break-inside:avoid}}
+@media print{.bqtpl{display:none!important}}
+</style>`);
 function renderDoc() {
   R = compute(); { const eb = document.querySelector("[data-act='docedit']"); if (eb) { eb.textContent = DOC_EDIT ? "수정 끝내기" : "견적서에서 수정"; eb.classList.toggle("primary", DOC_EDIT) } }
+  bqBar();
   const co = D.company || {}, doc = D.doc || {}, info = E.info;
   const spacesUsed = R.S.list.filter(s => s.type !== "공통" && (D.stepLines || R.bySpace[s.id])), nMeas = spacesUsed.filter(s => s.measured).length;
   const procRows = PROCS.filter(p => R.byProc[p]).map((p, i) => { const b = R.byProc[p]; return `<tr><td>${i + 1}</td><td>${PROC_LABEL[p]}</td><td class="r">${won((b["자재"] || 0) + (b["부자재"] || 0))}</td><td class="r">${won(b["노무"] || 0)}</td><td class="r">${won(b["경비"] || 0)}</td><td class="r"><b>${won(b.amt)}</b></td></tr>` }).join("");
@@ -5096,7 +5416,7 @@ function renderDoc() {
     const kinds = [...new Set(ls.map(l => l.kind))].sort((a, b) => (KORD.indexOf(a) + 9) % 9 - (KORD.indexOf(b) + 9) % 9);
     ls.sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
     const kh = kd => kinds.length > 1 ? `<tr class="kh"><td colspan="7">${esc(kd)}</td><td class="r">${won(ls.filter(l => l.kind === kd).reduce((a, l) => a + l.amt, 0))}</td></tr>` : "";
-    detail += `<tr class="ph"><td colspan="8">${PROC_LABEL[p]}</td></tr>` + ls.map((l, i) => (i === 0 || ls[i - 1].kind !== l.kind ? kh(l.kind) : "") + (DOC_EDIT ? docRowEdit(l, markNo) : `<tr><td>${esc(l.spaceName)}${markNo[l.lid] ? ` <span class="mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}</td><td>${esc(docNm(l))}</td><td>${esc(custLine(l))}</td><td>${esc(l.kind)}</td><td class="r">${l.lump ? 1 : l.qty}</td><td>${esc(custU(l))}</td><td class="r">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</td><td class="r">${l.tbd ? "-" : won(l.amt)}</td></tr>`)
+    detail += `<tr class="ph"><td colspan="8">${PROC_LABEL[p]}</td></tr>` + ls.map((l, i) => (i === 0 || ls[i - 1].kind !== l.kind ? kh(l.kind) : "") + (DOC_EDIT ? docRowEdit(l, markNo) : `<tr><td>${esc(locTxt(l))}${markNo[l.lid] ? ` <span class="mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}</td><td>${esc(docNm(l))}</td><td>${esc(custLine(l))}</td><td>${esc(l.kind)}</td><td class="r">${l.lump ? 1 : l.qty}</td><td>${esc(custU(l))}</td><td class="r">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</td><td class="r">${l.tbd ? "-" : won(l.amt)}</td></tr>`)
       + (l.detail || []).map(d => `<tr class="sub"><td></td><td>└ ${esc(d.name)}</td><td class="note">${esc(detailNote(d))}</td><td></td><td class="r">${d.qty}</td><td>${esc(d.unit)}</td><td class="r">포함</td><td class="r">-</td></tr>`).join("")).join("")
       + `<tr class="ps"><td colspan="7" class="r">${PROC_LABEL[p]} 소계</td><td class="r">${won(R.byProc[p].amt)}</td></tr>`;
   }
@@ -5140,7 +5460,7 @@ function renderDoc() {
     ${E.memo ? `<div class="box"><h3>메모</h3><p style="white-space:pre-wrap">${esc(E.memo)}</p></div>` : ""}
     <table class="sign"><tr><th>발주자</th><td>${esc(info.client)} (인)</td><th>시공사</th><td>${esc(co.name || "")} (인)</td></tr></table>
   </section>`;
-  $("#docView").innerHTML = html; if (DOC_EDIT) dtaFit();
+  if (bqOn()) bqFont(); $("#docView").innerHTML = bqOn() ? docB2C() : html; if (DOC_EDIT) dtaFit();   // (v119) 고객용 틀 · 표 틀(수정 중에는 늘 표)
   if ($("#memo") && $("#memo").value !== (E.memo || "")) $("#memo").value = E.memo || "";
   if (!renderDoc.keep) { docOptsDraw(); docIxDraw() }
 }
@@ -5272,7 +5592,7 @@ html,body{background:#fff!important}body>*:not(main){display:none!important}#vie
 @page{margin:10mm;@top-left{content:""}@bottom-right{content:counter(page) " / " counter(pages);font-size:9px;color:#888}}}
 </style>`);
 const lineLabel = l => l.label || aliasOf(l.items[Math.min(lnState(l).alt || 0, l.items.length - 1)]);
-const stepItems = step => ((D.stepLines || {})[step] || []).filter(l => lnState(l).on);
+const stepItems = step => { const A = typeof R !== "undefined" && R && (R.all || R.lines); return ((D.stepLines || {})[step] || []).filter(l => lnState(l).on && (!A || l.sel || A.some(x => x.lid === l.id))) };   // (v119) 켜져 있어도 견적에 올라가지 않는 줄(없는 욕실 · 뒷 발코니의 타일, 수량 0 으로 빠지는 줄)은 도면·범위 표에 넣지 않는다 — 견적서에 나가는 줄과 같게
 const stepLabel = step => ((D.steps || []).find(s => s.key === step) || {}).label || step;
 const roomName = id => (R.S.list.find(s => s.id === id) || {}).name || "";
 /* (v62) 위치 표시: 싱크대·분전함처럼 ‘어디에 있는지’만 도면에 찍어 두는 표시. 위치 메모(E.marks)에 step "pos" 로 같이 둔다 — 공정에 딸리지 않아 모든 도면에 보이고, 번호를 매기지 않으며(n = 0), 공사 줄(lid)이 없어 수량·금액을 바꾸지 않는다 */
@@ -6407,7 +6727,7 @@ function buildEstimateXlsx() {
     const first = d.length + 1;
     for (const l of ls) {
       const r = d.length + 1;
-      d.push(pad([B(docNm(l), 2), B([l.spaceName, custLine(l)].filter(Boolean).join(" · "), 2), B(l.lump ? 1 : l.qty, 9), B(custU(l), 2),
+      d.push(pad([B(docNm(l), 2), B([locTxt(l), custLine(l)].filter(Boolean).join(" · "), 2), B(l.lump ? 1 : l.qty, 9), B(custU(l), 2),
         B(l.tbd ? null : (l.lump ? l.amt : l.price), 3), B(l.tbd ? "별도 협의" : { f: `C${r}*E${r}`, v: l.amt }, l.tbd ? 9 : 3), B(l.frozen ? "저장 당시 단가" : "", 2),
         ...(adm ? [B(Math.round(l.lump ? l.cost : l.ucost) || null, 3), B({ f: `C${r}*H${r}`, v: Math.round(l.cost) }, 3)] : [])], 2));
       for (const x of l.detail || []) d.push(pad([B("  └ " + x.name, 2), B(detailNote(x), 2), B(x.qty, 9), B(x.unit, 2), B(null, 3), B(null, 3), B("포함", 2)], 2));
@@ -6429,7 +6749,7 @@ function buildEstimateXlsx() {
   const xo = R.opt || [], xc = R.cmp || [];   // 옵션 · 비교 견적: 합계 아래에 따로 (위 합계 식에는 들어가지 않는다)
   if (xo.length || xc.length) { d.push(pad([], 0)); d.push(pad([B(xo.length ? `옵션 · 비교 견적 (위 합계에 포함되지 않음 · 줄마다의 금액은 부가세 전 · 아래 합계 줄 참고)` : "옵션 · 비교 견적 (위 합계에 포함되지 않음 · VAT 별도)", 4)], 4)); const o1 = d.length + 1;
     for (const l of xo) { const r = d.length + 1, nm = l.docName || aliasOf(l.name);
-      d.push(pad([B("[옵션] " + nm, 2), B([l.spaceName !== "공통공사" ? l.spaceName : "", nm !== l.name ? l.name : "", l.film ? "" : l.note].filter(Boolean).join(" · "), 2), B(l.lump ? 1 : l.qty, 9), B(custU(l), 2),
+      d.push(pad([B("[옵션] " + nm, 2), B([l.spaceName !== "공통공사" ? locTxt(l) : "", nm !== l.name ? l.name : "", l.film ? "" : l.note].filter(Boolean).join(" · "), 2), B(l.lump ? 1 : l.qty, 9), B(custU(l), 2),
         B(l.tbd ? null : (l.lump ? l.amt : l.price), 3), B(l.tbd ? "별도 협의" : { f: `C${r}*E${r}`, v: l.amt }, l.tbd ? 9 : 3), B("별도 (합계 미포함)", 2)], 2)) }
     if (xo.length) { const r = d.length + 1, x = `FLOOR(F${rc}+F${r}+ROUND((F${rc}+F${r})*${biz}/100,0),${unit})`, rs = optAllRows();   // (2026-12-01) 화면의 견적서와 같은 세 줄 · 같은 금액 (식: 모두 넣었을 때 − 지금) · 합친 금액은 적지 않는다
       d.push(pad([B(rs[0][0], 5), B(null, 5), B(null, 5), B(null, 5), B(null, 5), B({ f: `SUM(F${o1}:F${r - 1})`, v: rs[0][3] }, 5), B(null, 5)], 5));
@@ -6450,7 +6770,7 @@ function buildEstimateXlsx() {
   for (const p of PROCS) if (sub[p]) g.push([B(PROC_LABEL[p], 2), B("상세견적서 참조", 2), B({ f: q + sub[p], v: R.byProc[p].amt }, 3), B("", 2)]);
   for (const [label, r, v, st] of [["공사원가", rc, R.sum], ["기업이윤", rb, R.biz], ["절사", rj, R.cut], ["공사비 합계 (VAT 별도)", rn, R.net, 5], ["부가세", rv, R.vat], ["총 합계 (VAT 포함)", rt, R.total, 8]])
     g.push([B(label, 7), B(null, 2), B({ f: q + r, v }, st || 3), B(null, 2)]);
-  if (xo.length) g.push([B(`옵션 ${xo.length}건 (별도 · 합계 미포함)`, 7), B(xo.map(l => aliasOf(l.name) + (l.spaceName && l.spaceName !== "공통공사" ? " · " + l.spaceName : "")).join(", "), 2), B(R.optSum, 3), B("VAT 별도 · 상세견적서 아래 참조", 2)]);
+  if (xo.length) g.push([B(`옵션 ${xo.length}건 (별도 · 합계 미포함)`, 7), B(xo.map(l => aliasOf(l.name) + (l.spaceName && l.spaceName !== "공통공사" ? " · " + locTxt(l) : "")).join(", "), 2), B(R.optSum, 3), B("VAT 별도 · 상세견적서 아래 참조", 2)]);
   for (const c of xc) g.push([B("비교 (별도 · 합계 미포함)", 7), B(`${aliasOf(c.from)} 대신 ${aliasOf(c.to)}`, 2), B(c.diff, 3), B(`차액 · 바꿨을 때 공사비 합계 ${won(c.net)}원 (VAT 별도)`, 2)]);
   g.push([]);
   if (info.kind === "가견적") line("※ 본 금액은 현장 실측 전 가견적이며 확정 금액이 아닙니다. 현장 실측 후 확정 견적을 드리며, 확정 견적 금액이 계약 금액이 됩니다.");
