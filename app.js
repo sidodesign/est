@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-12-01.117"
+const APP_VER = "2026-12-06.118"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -188,10 +188,12 @@ function docRows(ls) {                               // 실장 화면에서는 �
     g.amt += l.amt; g.cost += l.cost || 0; g.ucost = g.cost; g.price = g.amt; g.detail.push({ name: l.name, qty: l.qty, unit: l.unit, note: "" }); g.tbd = !(g.amt > 0) }
   return out;
 }
-const docNm = l => custName(l.docName || aliasOf(l.name));
+/* (v118) 상세견적서 ‘견적서에서 수정’에서 줄마다 고친 품명 · 규격·비고 = E.dtx[줄 key] = { n, t } — 그 견적에서만 · 고객 문서에 적은 그대로 나간다 (금액과 상관없음) */
+const dtxOf = l => { try { return (l && E && E.dtx && E.dtx[l.key]) || null } catch (e) { return null } };
+const docNm = l => { const t = dtxOf(l); return t && t.n ? t.n : custName(l.docName || aliasOf(l.name)) };
 const custU = l => l.lump || l.unit === "인" ? "식" : l.unit;   // (v106) 고객 문서의 단위: 1식 묶음 · 인건비(n 식)는 ‘식’
-const custLine = l => l.extra ? (l.noteSpec ? custText(l.note) : String(l.note || "")) :   // (v106) 단가표 품목의 규격에서 온 설명은 공사 줄처럼 거른다 · 실장이 적은 비고는 그대로
- l.set ? "" : custText([aliasOf(l.name) !== l.name ? custName(l.name) : "", l.note].filter(Boolean).join(" / "));
+const custLine = l => (t => t && t.t !== undefined ? String(t.t) : null)(dtxOf(l)) ?? (l.extra ? (l.noteSpec ? custText(l.note) : String(l.note || "")) :   // (v106) 단가표 품목의 규격에서 온 설명은 공사 줄처럼 거른다 · 실장이 적은 비고는 그대로
+ l.set ? "" : custText([aliasOf(l.name) !== l.name ? custName(l.name) : "", l.note].filter(Boolean).join(" / ")));
 function unitPrice(it, E) {
   if (it.tier) return +it.tier[it.tier.length - 1][2];
   if (it.costTable) { const m = STAFF_DATA ? it.m : marginOf(it); return roundPrice(tableCost(it, E) / (1 - m)) }
@@ -739,7 +741,8 @@ function baseAmts() {                                 // 실장이 수량·종�
   if (BASE_AMT) return BASE_AMT; const m = {}; if (CMP_BUSY || !D.stepLines) return m; CMP_BUSY = true; const k1 = E.ln, k2 = E.dq, k3 = E.lq, k4 = E.dnl, k5 = E.mgSet;
   try { E.ln = Object.fromEntries(Object.entries(k1 || {}).map(([k, x]) => [k, { on: !!x.on, ...(x.opt ? { opt: true } : {}) }])); E.dq = {}; E.lq = {}; E.dnl = undefined; delete E.mgSet;   // (v106) ‘기본보다 얼마’는 마진으로 나누기 전 금액끼리 견준다 (마진 조정은 견적 합계의 공정 줄에만 보인다)
    
-    const r = compute0(); for (const x of r.all || r.lines) if (x.lid) m[x.lid] = (m[x.lid] || 0) + x.amt; m._sum = r.sum; m._ok = true } catch (e) { } finally { E.ln = k1; E.dq = k2; E.lq = k3; E.dnl = k4; if (k5) E.mgSet = k5; else delete E.mgSet; CMP_BUSY = false }
+    const r = compute0(); for (const x of r.all || r.lines) if (x.lid) m[x.lid] = (m[x.lid] || 0) + x.amt; m._sum = r.sum; m._ok = true;
+    m._proc = Object.fromEntries(Object.entries(r.byProc || {}).map(([p, b]) => [p, b.amt])); m._total = r.total /* (v118) 견적 합계 칸: 공정마다 · 총 합계(VAT 포함)의 ‘기본보다 얼마’ */ } catch (e) { } finally { E.ln = k1; E.dq = k2; E.lq = k3; E.dnl = k4; if (k5) E.mgSet = k5; else delete E.mgSet; CMP_BUSY = false }
   return BASE_AMT = m }
 const curAmt = id => (R.all || R.lines).filter(x => x.lid === id).reduce((a, x) => a + (x.amtB ?? x.amt), 0);   // (v106) 나누기 전 금액
 const dltChip = (d, t) => Math.abs(d) >= 1 ? `<span class="dlt ${d > 0 ? "up" : "dn"}" title="수량·종류를 자동(기본)으로 뒀을 때와의 차이입니다">${t || "기본보다"} ${d > 0 ? "+" : "−"}${won(Math.abs(d))}원</span>` : "";
@@ -757,8 +760,14 @@ function lnTidy(l) { const x = E.ln[l.id]; if (!x) return; for (const k of Objec
 function lnPkClean() { if (CMP_BUSY || !D.stepLines || !E.ln) return; const nm = [];
   for (const l of Object.values(D.stepLines).flat()) { const x = E.ln[l.id]; if (!x || !x.pk) continue; const st = lnState(l); if (!lnPkStale(l, st)) continue; delete x.p; delete x.pk; delete x.pa; delete x.pl; delete x.pq; lnTidy(l); nm.push(lineLabel(l)) }
   if (nm.length && typeof toast === "function") setTimeout(() => toast(`‘${nm.slice(0, 2).join("’ · ‘")}’ 종류가 바뀌어 직접 적은 금액을 지우고 새 종류의 단가로 계산했습니다. 되돌리려면 화면 왼쪽 아래 ‘↶ 되돌리기’.`), 0) }
+/* (v118) 상세견적서에서 고친 품명 · 규격·비고(E.dtx[key] = { n, t, a })는 고칠 때의 종류(a)에만 쓴다 — 어느 길로든 종류가 바뀌면 계산 앞에서 지우고 한 줄 알림 (↶ 로 돌아옴) */
+const dtxLid = k => String(k).startsWith("ln|") ? String(k).slice(3).split("#")[0] : "";
+function dtxClean() { if (CMP_BUSY || !E || !E.dtx) return; const nm = [];
+  for (const [k, t] of Object.entries(E.dtx)) { const id = dtxLid(k), l = id && lineById(id); if (!l || !t || t.a === undefined) continue; if ((+lnState(l).alt || 0) === +t.a) continue; delete E.dtx[k]; if (!nm.includes(lineLabel(l))) nm.push(lineLabel(l)) }
+  if (!Object.keys(E.dtx).length) delete E.dtx;
+  if (nm.length && typeof toast === "function") setTimeout(() => toast(`‘${nm.slice(0, 2).join("’ · ‘")}’ 종류가 바뀌어 상세견적서에서 고친 품명 · 비고를 지웠습니다. 되돌리려면 화면 왼쪽 아래 ‘↶ 되돌리기’.`), 0) }
 function compute() {                                  // 본 계산 + ‘비교’로 고른 다른 종류로 바꿨을 때의 합계 차이
-  lnPkClean(); BASE_AMT = null; const r = compute0(); r.cmp = [];
+  lnPkClean(); dtxClean(); BASE_AMT = null; const r = compute0(); r.cmp = [];
   if (CMP_BUSY || !D.stepLines) return r; CMP_BUSY = true;
   try { for (const l of Object.values(D.stepLines).flat()) { const st = E.ln[l.id]; if (!st || !st.on || st.opt) continue; const cur = lnState(l).alt || 0;
       for (const ci of cmpArr(st)) { if (ci === cur || !l.items[ci]) continue;
@@ -2535,7 +2544,7 @@ function helpWhereSay(q) {                            // 공사가 어느 단계
   const qs = q.replace(/\s+/g, ""); if (helpEffQ(qs)) return null;
   { const pm = D.stepLines && qs.length <= 30 && /평수/.test(qs) && /어디|어딨|어떻게|넣|바꾸|바꿔|고치|고쳐|입력|줄이|줄여/.test(qs) && !/계산|몇|얼마|뭐야|무엇|왜|인원|인건비|식대|작업비|바뀌어|바뀌나|바뀝|따라/.test(qs) ? (/도배|벽지/.test(qs) ? "s9" : /장판|마루|바닥|데코타일/.test(qs) ? "s8" : "") : "";   // ‘도배 평수 어디에 넣어?’ → 그 묶음의 평수 칸
     if (pm) { const steps = STEPS(), i = steps.findIndex(s => s.key === pm), c = (D.cats[pm] || []).find(c => c.pyc);
-      if (i >= 0 && c) return `<div class="hk">${i}단계 ‘${esc(steps[i].label)}’의 ‘${esc(c.label)}’ 묶음 맨 위 ‘${pm === "s9" ? "도배 평수" : "평수"}’ 칸에 넣습니다.</div>` + helpRow("평수", pm === "s9" ? "도배 평수(벽·천장에 바르는 넓이)입니다. 집 전체를 도배하면 아파트 평형에 맞춰 자동으로 들어가 있습니다(34평이면 85평)." : "아파트 평형 기준입니다. 집 전체를 하면 현장 정보의 평형이 그대로 들어가 있어 고칠 것이 없습니다.") + helpRow("일부만", "안 하는 공간을 도면·공간 단추에서 빼거나, ‘평수’ 칸에 줄인 평수를 넣습니다.") + helpRow("나머지", "자재·부자재·작업비·식대는 프로그램이 계산해 상세견적서에 나눠 적습니다.") + `<div class="hm"><button type="button" class="lk" data-wgo="${i}|${pm}|${c.key}">가서 보기</button></div>` } } if (!D.stepLines || qs.length > 30 || !/(?<!스)위치|어디|어딨|어느단계|어느공정|몇단계/.test(qs) || /치수|메모|도면|저장|인쇄|엑셀|주소|평면도|높이|간격|박스|공사기간|유효기간|기업이윤|여기로가기|어떻게(정|잡)|정해|잡아|추천|좋아|좋을|좋은|보통|써도|해도|되나|될까/.test(qs) || !/견적|넣|입력|체크|항목|공정|위치|있어|있나|있지|있는|찾/.test(qs)) return null;
+      if (i >= 0 && c) return `<div class="hk">${i}단계 ‘${esc(steps[i].label)}’의 ‘${esc(c.label)}’ 묶음 맨 위 ‘${pm === "s9" ? "도배 평수" : "평수"}’ 칸에 넣습니다.</div>` + helpRow("평수", pm === "s9" ? "도배 평수(벽·천장에 바르는 넓이)입니다. 집 전체를 도배하면 아파트 평형에 맞춰 자동으로 들어가 있습니다(34평이면 85평)." : "아파트 평형 기준입니다. 집 전체를 하면 현장 정보의 평형이 그대로 들어가 있어 고칠 것이 없습니다.") + helpRow("일부만", "안 하는 공간을 도면·공간 단추에서 빼거나, ‘평수’ 칸에 줄인 평수를 넣습니다.") + helpRow("나머지", "자재·부자재·작업비·식대는 프로그램이 계산해 상세견적서에 나눠 적습니다.") + `<div class="hm"><button type="button" class="lk" data-wgo="${i}|${pm}|${c.key}">가서 보기</button></div>` } } if (!D.stepLines || qs.length > 30 || !/(?<!스)위치|어디|어딨|어느단계|어느공정|몇단계/.test(qs) || /치수|메모|도면|저장|인쇄|엑셀|주소|평면도|높이|간격|박스|공사기간|유효기간|기업이윤|여기로가기|어떻게(정|잡)|정해|잡아|추천|좋아|좋을|좋은|보통|써도|해도|되나|될까|기본(견적)?보다|오차|달라졌|포함불포함|불포함|특기사항/.test(qs) || !/견적|넣|입력|체크|항목|공정|위치|있어|있나|있지|있는|찾/.test(qs)) return null;
   const steps = STEPS(), ids = [...new Set(HELP_WSYN.filter(x => x[0].test(q)).slice(0, 2).flatMap(x => x[1]))]; let hits = [];
   const hidden = l => (HIDE_LINES.includes(l.id) || l.gone) && !lnState(l).on, inWt = () => false;
   const row = (sk, l) => { const i = steps.findIndex(s => s.key === sk), c = (D.cats[sk] || []).find(c => c.lines.includes(l.id));
@@ -2566,7 +2575,7 @@ document.addEventListener("click", ev0 => { const b = ev0.target.closest("[data-
    쓰던 견적은 ‘저장된 견적’에 남기고(keepCur) ‘되돌리기’를 함께 준다. 금액은 말하지 않고 견적 합계 칸을 가리킨다. */
 function helpBasicQ(q) {                              // 견적을 만들어 달라는(얼마냐는) 말인가 → { tag 공사 유형, name, py, rooms, baths, over 욕실 덧방, go 바로 만들기 } 또는 null
   const qs = q.replace(/\s+/g, "").replace(/[?？!.~]+$/, ""); if (/\d\s*[*xX×]\s*\d/.test(q) || qs.length > 80) return null;
-  if (/어떻게|어케|방법|순서|하는법|쓰는법|뭐부터|어디서부터|왜|이유|차이|비싸|올라|마진|원가|단가표|평당|며칠|기간/.test(qs)) return null;   // 쓰는 법 · 까닭을 묻는 말은 저장된 답으로
+  if (/어떻게|어케|방법|순서|하는법|쓰는법|뭐부터|어디서부터|왜|이유|차이|비싸|올라|마진|원가|단가표|평당|며칠|기간|기본(견적)?보다|기본견적대비|달라졌|오차/.test(qs)) return null;   // 쓰는 법 · 까닭을 묻는 말은 저장된 답으로 · (v118) ‘기본 견적보다 얼마나 달라졌나’는 견적 만들기가 아니다
   const basic = /(기본|가성비|저렴|최소한?으로|싸게|제일싼|가장싼)/.test(qs) && /(인테리어|공사|리모델링|올수리|견적)/.test(qs);
   const kind = basic ? ["B", "기본 공사"] : /(도배.{0,5}(장판|바닥|마루)|(장판|바닥|마루).{0,5}도배)(만|공사)?/.test(qs) ? ["P", "도배·바닥만"] : /(욕실|화장실)(만|공사만|리모델링)/.test(qs) ? ["W", "욕실만"]
     : /(주방|싱크대?)(만|공사만|리모델링)/.test(qs) ? ["K", "주방만"] : /전체리모델링|올수리|전체공사|올리모델링|풀리모델링|전체인테리어|전체수리/.test(qs) ? ["F", "전체 리모델링"] : null;
@@ -2614,7 +2623,7 @@ function helpBig(q) {                                 // 위 세 가지 가운�
   const tr = KB_TRADE.filter(x => x[1].test(q)).length;
   if (HELP_BASEQ.test(qs) && !/얼마|비용|금액|가격|단가|기간|며칠|몇일|차이|뭐야$|순서|부터|먼저|추천|좋/.test(qs) && (!tr || (tr === 1 && /기본/.test(qs)))) return helpBaseSay(q);
   if (tr === 1 && qs.length <= 20 && /(얼마야|얼마예요|얼마에요|얼마임|얼마지|얼마나와|얼마들어|얼마해|얼마받|가격|비용|금액|단가)/.test(qs) && !/높이|두께|간격|깊이|폭|크기|치수|수량|몇|기간|로스|길이|넓이|사이즈|규격|용량|걸려|왜|이유|차이|비싸|싸|추가|원가|마진|평당|롤|박스/.test(qs)) { const sk = KB_TRADE.find(x => x[1].test(q))[0], i = STEPS().findIndex(s => s.key === sk); if (i > 0) return '<div class="hk">‘' + esc(STEPS()[i].label) + '’ 단계에서 공사를 체크하면 줄마다 금액이 바로 나옵니다.<small class="hwy">' + HELP_WHYNO + '</small></div>' + '<div class="hm"><button type="button" data-goto="' + i + '">그 단계 보기</button><button type="button" class="lk" data-helpsay="견적서 보여줘">상세견적서</button></div>' }
-  if (HELP_COSTQ.test(qs) && !tr && !/왜|이유|차이|올라|비싸|싸|깎|할인|부가세|추가|계약금|중도금|잔금|결제|마진|원가|라는말|이란말|믿|의미|맞아|맞나|맞는|정확|함정|기준이|예산|얼마나(빨리|걸|자주|오래|많|일찍|늦|미리|자세|길)/.test(qs)) return helpCostSay(q);
+  if (HELP_COSTQ.test(qs) && !tr && !/왜|이유|차이|올라|비싸|싸|깎|할인|부가세|추가|계약금|중도금|잔금|결제|마진|원가|라는말|이란말|믿|의미|맞아|맞나|맞는|정확|함정|기준이|예산|얼마나(빨리|걸|자주|오래|많|일찍|늦|미리|자세|길|달라|바뀌|차이)|기본(견적)?보다|오차|(줄|1식)금액(을|를)?(고치|고쳐|바꾸|바꿔|수정)|견적서에서(줄|수정)/.test(qs)) return helpCostSay(q);
   if (HELP_NEWQ.test(qs) && tr <= 1 && !/계산|수량/.test(qs)) return helpNewSay(q);
   if (HELP_HOWQ.test(qs) && !/하자|누수|고장|계약|잔금|이사|입주|민원|관리사무소|이웃|보수|as|a\/s|상담|실측|현장|고객|손님|통화|전화|카톡|문의|집볼|집을|집보|발주|공정표|작업자/i.test(qs) && !/^(사용법|도움말|기능)|챗봇|치수|계산|저장|인쇄|엑셀|도면|출력|pdf|내보내|버전|수정|고치|바꾸|삭제|지우|복사|새견적|새로운견적|견적서?[을를]?새로|이어서|이어쓰/i.test(qs) && (!tr || (tr === 1 && /견적/.test(qs) && qs.length <= 24)) && (/견적|프로그램|이거|여기|처음|첨|사용|작성/.test(qs) || !/공사|시공|인테리어|리모델링|올수리|수리/.test(qs))) return helpHowSay(q);
   return null;
@@ -4796,6 +4805,14 @@ document.addEventListener("change", ev0 => {
 });
 
 /* ---------- 합계 ---------- */
+/* (v118) 기본 견적보다 얼마 — 사용자(2026-12-06): “세부적으로 바꾸는게 필요할때 변경은 하되 기본 견적서에서 오차범위 금액이 옆에 나왔으면 좋겠어”.
+   기본 견적 = baseAmts() — 켠 공사 · 끈 공사 · 비교견적 · 직접 넣은 줄 · 평수 칸은 그대로 두고, 줄마다 고친 수량 · 종류 · 금액(포함 내역 · 상세견적서에서 고친 것 포함)과 마진으로 정한 금액만 뺀 견적.
+   실장 화면 ‘견적 합계’ 칸에만 보인다 (고객 문서 · 인쇄에는 안 나감). */
+function pdlHtml(p, mgs) { const bd = D.stepLines ? baseAmts() : {}; if (!bd._ok || !bd._proc) return ""; const B = R.byProc[p] || {}, cur = B.amt || 0, b = bd._proc[p] || 0, d = cur - b; if (Math.abs(d) < 1) return "";
+  if (mgs && (E.mgSet || {})[p] && Math.abs(cur - (B.amt0 ?? cur)) >= 1 && Math.abs((B.amt0 ?? cur) - b) < 1) return "";   // 마진만 바뀐 공정: 같은 차액이 견적 금액 칸의 ‘원래 → +○원’에 이미 보인다 → 한 번만
+  return `<small class="pdl ${d > 0 ? "up" : "dn"}" title="기본 견적 ${won(b)}원 → 지금 ${won(cur)}원">기본보다 ${d > 0 ? "+" : "−"}${won(Math.abs(d))}</small>` }
+function baseTotHtml() { const bd = D.stepLines ? baseAmts() : {}; if (!bd._ok || bd._total === undefined) return ""; const d = R.total - bd._total; if (Math.abs(d) < 1) return "";
+  return `<div class="basetot" title="기본 견적 = 켠 공사는 그대로 두고 수량 · 종류 · 금액을 자동(기본)으로 뒀을 때의 총 합계입니다">기본 견적 ${won(bd._total)}원 → 지금 ${won(R.total)}원 <span style="white-space:nowrap">· ${dltChip(d)} <small>(VAT 포함)</small></span></div>` }
 function cmpSummary() {                              // 합계 칸: 비교견적(별도) 모아 보기
   const o = R.opt || [], c = R.cmp || []; if (!o.length && !c.length) return '<div class="cmpsum empty note" title="공사 줄의 ‘비교견적’ 단추를 누르면 합계에 넣지 않고 금액만 따로 낼 수 있습니다. (예: 장판 ↔ 강마루, 문 교체 ↔ 필름)"><b>비교견적</b> 공사 줄의 ‘비교견적’ 단추로 따로 냅니다 (합계 미포함)</div>';
   const by = new Map(); for (const l of o) { const k = l.lid || l.key, x = lnFind(l.lid); if (!by.has(k)) by.set(k, { n: l.extra ? (l.film ? "필름 · " + l.spaceName : (l.name || "직접 입력")) : (x ? lineLabel(x) : aliasOf(l.name)), a: 0 }); by.get(k).a += l.amt }
@@ -4813,7 +4830,7 @@ function renderSummary1() {
   $("#summary").innerHTML = `<div class="hd"><h2>견적 합계</h2><span class="spacer"></span>${mgc || (E.extras || []).some(x => +x.cost > 0) ? `<button type="button" class="btn ghost sm" data-mghide title="고객과 화면을 같이 볼 때 원가 · 차액을 감춥니다 (이 기기에 기억)">${mgs ? "원가 가리기" : "원가 보기"}</button>` : ""}<span class="chip">${esc(E.info.kind)} v${E.info.ver}</span></div><div class="bd">
    <div class="itwbar"><button type="button" class="btn sm" data-itwopen title="공정을 고르면 들어 있는 줄을 보고 고치거나 빠진 품목을 더합니다 · 공정 이름을 눌러도 열립니다">＋ 품목 적어 넣기</button></div>
    <div class="srow sub mgh"><span><button type="button" class="plk" data-procview="*" title="공정마다 무엇이 들어 있는지 한 화면에 봅니다">공정별로 보기 ›</button></span>${mgs ? '<span class="mgi">원가</span><span class="mgp">마진</span>' : ""}<span class="pa">견적 금액</span></div>
-   ${PROCS.filter(p => R.byProc[p]).map(p => `<div class="srow sub${mgs ? " mg" : ""}${(E.mgSet || {})[p] ? " mgadjr" : ""}"><span><button type="button" class="plk" data-itwopen="${p}" title="이 공정에 들어 있는 줄을 보고 고치거나 품목을 더합니다">${mgs ? PROC_LABEL[p].replace("·", "·<wbr>") : PROC_LABEL[p]}</button>${mgs ? "" : mgAdjTag(p)}</span>${mgs ? mgRow(p) + mgPRow(p) : ""}<span class="pa">${mgs ? mgAmtIn(p) + mgAmtWas(p) : won(R.byProc[p].amt)}</span></div>`).join("")}
+   ${PROCS.filter(p => R.byProc[p]).map(p => `<div class="srow sub${mgs ? " mg" : ""}${(E.mgSet || {})[p] ? " mgadjr" : ""}"><span><button type="button" class="plk" data-itwopen="${p}" title="이 공정에 들어 있는 줄을 보고 고치거나 품목을 더합니다">${mgs ? PROC_LABEL[p].replace("·", "·<wbr>") : PROC_LABEL[p]}</button>${mgs ? "" : mgAdjTag(p)}</span>${mgs ? mgRow(p) + mgPRow(p) : ""}<span class="pa">${mgs ? mgAmtIn(p) + mgAmtWas(p) : won(R.byProc[p].amt)}</span>${pdlHtml(p, mgs)}</div>`).join("")}
    <div class="srow${mgs ? " mg mgsum" : ""}" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><span${mgs ? ' title="견적서의 ‘공사원가’ (기업이윤을 더하기 전의 공정 금액 합계)"' : ""}>${mgs ? "공정 합계" : "공사원가"}</span>${mgs ? `<span class="mgi sum" title="공정별 원가의 합계">${won(Math.round(R.cost))}</span><span class="mgp sum" title="공정 합계의 마진 (기업이윤 · 절사 전)">${R.sum > 0 ? mgPct((R.sum - R.cost) / R.sum) + "%" : ""}</span>` : ""}<b class="pa">${won(R.sum)}</b></div>
    <div class="srow"><span>기업이윤 <span class="cost">${+E.biz || 0}%</span></span><span>${won(R.biz)}</span></div>
    <div class="srow sub"><span>절사</span><span>${won(R.cut)}</span></div>
@@ -4821,7 +4838,7 @@ function renderSummary1() {
    <div class="srow sub"><span>부가세 10%</span><span>${won(R.vat)}</span></div>
    <div class="srow total"><span>총 합계</span><span>${won(R.total)}원</span></div>
    ${mgs ? mgTotal() : mgNote()}
-   ${(bd => bd._ok && Math.abs((R.sum0 ?? R.sum) - bd._sum) >= 1 ? `<div class="note" style="text-align:right;margin-top:4px">수량·종류를 고쳐서 ${dltChip((R.sum0 ?? R.sum) - bd._sum, "자동 계산보다")} <small>(${mgs ? "공정 합계" : "공사원가"} 기준)</small></div>` : "")(D.stepLines ? baseAmts() : {})}
+   ${baseTotHtml()}
    ${cmpSummary()}
    <div class="note" style="text-align:right">평당 ${won(R.net / (+E.py || 1))}원 · ㎡당 ${won(R.net / (R.S.supplyM2 || 1))}원 (VAT 별도)</div>
    ${isAdmin && !STAFF_DATA && typeof pfSumNote === "function" ? pfSumNote() : ""}
@@ -4878,6 +4895,7 @@ async function copyTsv() {
   for (const l of R.opt || []) rows.push([PROC_LABEL[l.proc] || l.proc, l.spaceName, "[옵션] " + l.name, l.film ? "" : l.note, l.kind, l.qty, l.unit, l.price, l.amt].join("\t"));
   if ((R.opt || []).length) for (const [n, , , v] of optAllRows()) rows.push(["", "", n, "", "", "", "", "", v].join("\t"));
   for (const c of R.cmp || []) rows.push(["", "", "[비교] " + aliasOf(c.label), `${aliasOf(c.from)} 대신 ${aliasOf(c.to)}`, "", "", "", c.diff, c.net].join("\t"));
+  { const inc = docInclude(D.doc || {}), exc = docExclude(D.doc || {}); if (inc.length || exc.length) rows.push("", ...(inc.length ? ["포함: " + inc.join(" / ")] : []), ...(exc.length ? ["불포함(별도): " + exc.join(" / ")] : [])) }   // (v118) 특기사항의 포함 · 불포함도 견적서 · 엑셀과 같게
   const t = rows.join("\n");
   try { await navigator.clipboard.writeText(t); toast("복사했습니다. 엑셀에 붙여넣으세요.") } catch (e) { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast("복사했습니다.") } catch (_) { toast("복사하지 못했습니다.") } ta.remove() }
 }
@@ -4885,28 +4903,68 @@ async function copyTsv() {
 /* ---------- 상세견적서 (표지 · 집계표 · 내역서 · 특기사항) ---------- */
 /* (v92) 불포함 목록의 가전 줄 — 사용자(2026-11-22): “가전 설치 및 연결 (식기세척기·인덕션 등) … 인덕션은 내용에 포함이 안되고 고객님이 직접 가져다 놓을 수도 있어 확인해”.
    설치·연결뿐 아니라 가전제품 자체가 견적에 없다는 것과 고객이 직접 준비할 수 있다는 것을 적는다. 견적에 쿡탑·가전 설치 줄을 넣었을 때는 ‘견적서에 적힌 것 외의’를 붙인다. (데이터 파일은 그대로 — 여기서 글만 바꾼다) */
-function docExclude(doc) {
-  const has = R.lines.some(l => /^(cooktop|appInst)$/.test(l.lid || "") && l.qty > 0) || R.lines.some(l => l.extra && l.qty > 0 && /인덕션|식기세척기|식세기|쿡탑/.test(String(l.name || "")));
+/* (v118) 특기사항의 포함 · 불포함 — 사용자(2026-12-06): “하자이행보증증권 교부는 금액이 들어가는부분이라서 필요시로 변경되어야하고” · “불포함 부분은 기본 양식을 이렇게 가고 수정도 할수있어야해”.
+   기본 양식 = 데이터의 doc.include · doc.exclude (보증증권 줄만 ‘하자보수’와 ‘보증증권 교부 (필요 시)’ 두 줄로 나눈다 — 데이터 파일은 그대로).
+   견적마다 고친 목록 = E.docIx = { inc: [...], exc: [...] } (고친 쪽만 · 기본과 같아지면 지운다). 고친 목록은 적은 그대로 나간다(빈 줄은 빼고). */
+const dixClean = a => (a || []).map(s => String(s ?? "").trim()).filter(Boolean);
+function docIncBase(doc) { return ((doc || {}).include || []).flatMap(x => /하자이행보증증권 교부/.test(x) && !/필요 ?시/.test(x) ? String(x).split(/\s*·\s*/).map(s => /하자이행보증증권 교부/.test(s) ? s + " (필요 시)" : s) : [x]) }
+function docInclude(doc) { const ix = E.docIx; return ix && Array.isArray(ix.inc) ? dixClean(ix.inc) : docIncBase(doc) }
+function docExclude(doc) { const ix = E.docIx; return ix && Array.isArray(ix.exc) ? dixClean(ix.exc) : docExcBase(doc) }
+function docExcBase(doc) {
+  const has =R.lines.some(l => /^(cooktop|appInst)$/.test(l.lid || "") && l.qty > 0) || R.lines.some(l => l.extra && l.qty > 0 && /인덕션|식기세척기|식세기|쿡탑/.test(String(l.name || "")));
   return ((doc || {}).exclude || []).map(x => /^가전 설치 및 연결/.test(x) ? (has ? "견적서에 적힌 것 외의 가전제품과 설치·연결 (식기세척기·인덕션 등 — 고객님이 직접 준비하실 수 있습니다)" : "가전제품과 설치·연결 (식기세척기·인덕션 등 — 고객님이 직접 준비하실 수 있습니다)") : x);
 }
 function addDays(d, n) { const x = new Date(d || Date.now()); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10) }
 var DOC_EDIT = false;
 function docSet(key, f, v) {                           // 상세견적서에서 고친 값을 견적에 넣는다 (q 수량 · p 단가 · n 이름 · x 빼기 · r 원래대로)
   const x = (E.extras || []).find(e => e.id === key);
-  if (x) { if (f === "q") x.qty = v === "" ? 0 : +v; else if (f === "p") x.price = v; else if (f === "n") x.name = v; else if (f === "u") x.unit = v; else if (f === "x") E.extras = E.extras.filter(e => e !== x) }
+  const line0 = (R.all || R.lines).find(z => z.key === key);
+  if ((f === "n" || f === "t") && line0 && !(x && ((f === "n" && !x.item) || f === "t"))) {   // (v118) 품명 · 규격·비고 = E.dtx[key] (그 견적에서만 · 금액과 상관없음). 직접 넣은 줄의 이름 · 비고는 그 줄에 바로
+    const dflt = f === "n" ? docNm({ ...line0, key: undefined }) : custLine({ ...line0, key: undefined }), s = String(v ?? "").trim(), o = { ...((E.dtx || {})[key] || {}) }, fk = f === "n" ? "n" : "t";
+    if ((f === "n" && !s) || s === dflt) delete o[fk]; else o[fk] = s; delete o.a; { const l = lineById(dtxLid(key)); if (l && (o.n !== undefined || o.t !== undefined)) o.a = +lnState(l).alt || 0 }   // 고칠 때의 종류
+    E.dtx = { ...(E.dtx || {}) }; if (o.n !== undefined || o.t !== undefined) E.dtx[key] = o; else delete E.dtx[key]; if (!Object.keys(E.dtx).length) delete E.dtx }
+  else if (x) { if (f === "q") x.qty = v === "" ? 0 : +v; else if (f === "p") x.price = v; else if (f === "n") x.name = v; else if (f === "t") { x.note = v; delete x.noteSpec } else if (f === "u") x.unit = v; else if (f === "x") E.extras = E.extras.filter(e => e !== x) }
   else if (key.includes("#")) { E.lq = E.lq || {}; if (f === "q") { if (v === "") delete E.lq[key]; else E.lq[key] = +v } else if (f === "x") E.lq[key] = 0; else if (f === "r") delete E.lq[key] }
   else { const l = lineById(key.slice(3)); if (!l) return;
-    if (f === "q") setLn(l, { q: v === "" ? undefined : +v }); else if (f === "p") setLn(l, { p: v === "" ? undefined : +v }); else if (f === "x") setLn(l, { on: false }); else if (f === "r") setLn(l, { q: undefined, p: undefined }) }
-  const y = window.scrollY, a = document.activeElement, ds = a && a.dataset ? a.dataset : {}, k = ["dq", "dp", "dn", "du"].find(n => ds[n] !== undefined), sel = k ? `[data-${k}="${String(ds[k]).replace(/"/g, '\\"')}"]` : "";   // 다시 그려도 보던 자리와 입력 칸을 그대로 둔다
+    if (f === "q") setLn(l, { q: v === "" ? undefined : +v }); else if (f === "p") setLn(l, { p: v === "" ? undefined : +v }); else if (f === "x") setLn(l, { on: false });
+    else if (f === "pl") { const A = String(v ?? "").replace(/[,\s원]/g, ""), pa = +lnState(l).alt || 0;   // (v118) 1식으로 나가는 줄 = 1식 금액 (‘품목 고치기 · 더하기’ 창과 같은 길 — 수량이 바뀌어도 그 금액 그대로)
+      if (A === "") setLn(l, { p: undefined, pk: undefined, pa: undefined, pl: undefined, pq: undefined }); else if (!/^\d+$/.test(A)) { toast("1식 금액은 숫자로 적어 주세요 (예: 500,000)."); renderDoc(); return }
+      else if (l.bom && l.bom.mode === "replace") setLn(l, { p: +A, pk: 1, pa }); else setLn(l, { pl: +A, pq: +(line0 || {}).qty || 1, p: undefined, pk: 1, pa }); lnTidy(l) }
+    else if (f === "r") { setLn(l, { q: undefined, p: undefined, pk: undefined, pa: undefined, pl: undefined, pq: undefined }); lnTidy(l) } }
+  if ((f === "r" || f === "x") && E.dtx) { const id = f === "x" && !key.includes("#") ? dtxLid(key) : ""; for (const k of Object.keys(E.dtx)) if (k === key || (id && dtxLid(k) === id)) delete E.dtx[k]; if (!Object.keys(E.dtx).length) delete E.dtx }   // ✕ 로 뺀 줄(공사 줄이면 그 줄 전체)의 고친 품명 · 비고도 지운다
+  const y = window.scrollY, a = document.activeElement, ds = a && a.dataset ? a.dataset : {}, k = ["dq", "dp", "dn", "du", "dpl", "dnm", "dnt"].find(n => ds[n] !== undefined), sel = k ? `[data-${k}="${String(ds[k]).replace(/"/g, '\\"')}"]` : "";   // 다시 그려도 보던 자리와 입력 칸을 그대로 둔다
   refresh(); renderDoc(); window.scrollTo(0, y);
   if (sel && f !== "x" && f !== "r") { const el = document.querySelector("#docView " + sel); if (el) { el.focus({ preventScroll: true }); if (el.type !== "number") { const n = el.value.length; try { el.setSelectionRange(n, n) } catch (e) {} } } }
-  toast(f === "q" ? "수량을 고쳤습니다. 금액에 반영됐습니다." : f === "p" ? "단가를 고쳤습니다. 금액에 반영됐습니다." : f === "x" ? "항목을 뺐습니다." : f === "r" ? "원래 수량·단가로 돌렸습니다." : "고쳤습니다.");
+  toast(f === "q" ? "수량을 고쳤습니다. 금액에 반영됐습니다." : f === "p" ? "단가를 고쳤습니다. 금액에 반영됐습니다." : f === "pl" ? "1식 금액을 고쳤습니다. 금액에 반영됐습니다." : f === "n" ? "품명을 고쳤습니다 (이 견적에서만)." : f === "t" ? "규격·비고를 고쳤습니다 (이 견적에서만)." : f === "x" ? "항목을 뺐습니다." : f === "r" ? "원래대로 돌렸습니다." : "고쳤습니다.");
 }
+/* (v118) 상세견적서 ‘견적서에서 수정’의 한 줄 — 사용자(2026-12-06): “공통공사 부분에 대해서 디테일하게 바꿀수있었으면 좋겠어” · “너무 고정틀로 가기보다는 유도리있게 세부사항 변경도 직접 할수있으면 좋겠어”.
+   모든 줄(공통공사 줄 · 1식 줄 · 직접 넣은 줄)에서 그 견적만 품명 · 규격·비고 · 수량 · 단가(1식 줄은 1식 금액)를 고치고 · ✕ 빼기 · ↺ 원래대로. 고친 줄 옆에 ‘기본보다 ±○원’(화면에만 · 인쇄 때는 이 모드가 꺼진다) */
+const dtxOk = l => !l.grp && !(l.group && String(l.key).includes("#")) && !(l.set && l.name === SET_SUB);   // 고객 문서에서 다른 줄과 합쳐지지 않는 줄만 품명 · 비고를 고친다
+const docMain = l => !l.extra && l.lid && l.key === "ln|" + l.lid;
+function docRowEdit(l, markNo) {
+  const k = esc(l.key), st = docMain(l) ? (E.ln || {})[l.lid] || {} : {}, nOk = dtxOk(l);
+  const rs = !l.extra && (l.edited || (l.manualPrice !== undefined && l.manualPrice !== "" && !l.costInput) || !!dtxOf(l) || !!st.pk || +st.pl > 0);
+  const plOk = docMain(l) && l.lump && !l.set && !l.costInput && !l.tbd, bd = docMain(l) ? baseAmts() : {}, chip = bd._ok ? dltChip(curAmt(l.lid) - (bd[l.lid] || 0)) : "";
+  return `<tr><td><button type="button" class="dbtn" data-dx="${k}" title="이 항목 빼기">✕</button>${rs ? `<button type="button" class="dbtn r" data-dr="${k}" title="원래대로 (품명 · 비고 · 수량 · 단가)">↺</button>` : ""}<span class="dloc">${esc(l.spaceName)}</span>${markNo[l.lid] ? ` <span class="mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}</td>`
+    + `<td data-th="품명">${l.extra && !l.it ? `<textarea rows="1" class="dn" data-dn="${k}" placeholder="항목 이름">${esc(l.name)}</textarea>` : nOk ? `<textarea rows="1" class="dn" data-dnm="${k}" placeholder="품명" title="견적서에 나가는 품명 (이 견적에서만)">${esc(docNm(l))}</textarea>` : esc(docNm(l))}</td>`
+    + `<td data-th="규격·비고">${nOk || l.extra ? `<textarea rows="1" class="dtx" data-dnt="${k}" placeholder="규격·비고" title="견적서에 나가는 규격·비고 (이 견적에서만)">${esc(custLine(l))}</textarea>` : esc(custLine(l))}</td><td>${esc(l.kind)}</td>`
+    + `<td class="r" data-th="수량"><input class="de" type="number" step="any" data-dq="${k}" value="${l.qty}"></td><td data-th="단위">${l.extra && !l.it ? `<input class="de u" data-du="${k}" value="${esc(l.unit)}">` : esc(l.unit)}</td>`
+    + `<td class="r" data-th="${plOk ? "1식 금액" : "단가"}">${String(l.key).includes("#") || l.costInput ? (l.tbd ? "별도 협의" : won(l.price)) : plOk ? `<input class="de" type="text" inputmode="numeric" data-dpl="${k}" value="${won(l.amt)}" title="이 견적에서 이 줄의 1식 금액 — 수량이 바뀌어도 이 금액 그대로입니다 · 비우면 자동 금액"><small class="note" style="display:block">1식 금액</small>` : `<input class="de" type="number" step="any" data-dp="${k}" value="${l.price || ""}" placeholder="단가">`}</td>`
+    + `<td class="r" data-th="금액">${l.tbd ? "-" : won(l.amt)}${chip}</td></tr>`;
+}
+const DTA_CSS = (() => { try { return CSS.supports("field-sizing", "content") } catch (e) { return false } })();   // 크롬 123부터는 CSS 가 글에 맞춰 높이를 늘린다 · 아니면 아래에서
+function dtaFit1(t) { if (DTA_CSS || !t.offsetParent) return; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px" }
+function dtaFit() { document.querySelectorAll("#docView table.dedit textarea").forEach(dtaFit1) }   // 적힌 글이 다 보이게 칸 높이를 글에 맞춘다
+document.addEventListener("input", ev0 => { const t = ev0.target; if (t.tagName === "TEXTAREA" && t.closest && t.closest("#docView table.dedit")) dtaFit1(t) });
+document.addEventListener("keydown", ev0 => { const t = ev0.target; if (ev0.key === "Enter" && t.tagName === "TEXTAREA" && t.closest && t.closest("#docView table.dedit")) { ev0.preventDefault(); t.blur() } });   // 품명 · 비고는 한 줄 글 — Enter 는 반영
+window.addEventListener("resize", () => { if (DOC_EDIT) { clearTimeout(dtaFit.t); dtaFit.t = setTimeout(dtaFit, 150) } });
 let DOC_T = 0;
 document.addEventListener("input", ev0 => { const t = ev0.target; if (!t.closest || !t.closest("#docView")) return; const d = t.dataset; if (d.dq === undefined && d.dp === undefined) return;   // 숫자를 치다 잠깐 멈추면 반영한다 (엔터·칸 이동을 안 해도 된다)
   clearTimeout(DOC_T); DOC_T = setTimeout(() => { if (document.activeElement !== t || t.value === "" || t.value === t.dataset.v0) return; t.dataset.v0 = t.value; docSet(d.dq !== undefined ? d.dq : d.dp, d.dq !== undefined ? "q" : "p", t.value) }, 900) });
 document.addEventListener("change", ev0 => { const t = ev0.target; if (!t.closest || !t.closest("#docView")) return; const d = t.dataset;
-  if (d.dq !== undefined) docSet(d.dq, "q", t.value); else if (d.dp !== undefined) docSet(d.dp, "p", t.value); else if (d.dn !== undefined) docSet(d.dn, "n", t.value); else if (d.du !== undefined) docSet(d.du, "u", t.value) });
+  if (d.dq !== undefined) docSet(d.dq, "q", t.value); else if (d.dp !== undefined) docSet(d.dp, "p", t.value); else if (d.dn !== undefined) docSet(d.dn, "n", t.value); else if (d.du !== undefined) docSet(d.du, "u", t.value);
+  else if (d.dpl !== undefined) { if (t.value.replace(/[,\s원]/g, "") !== String((((R.all || R.lines).find(z => z.key === d.dpl)) || {}).amt)) docSet(d.dpl, "pl", t.value) }   // (v118) 1식 금액 · 품명 · 규격·비고
+  else if (d.dnm !== undefined) docSet(d.dnm, "n", t.value); else if (d.dnt !== undefined) docSet(d.dnt, "t", t.value) });
 document.addEventListener("click", ev0 => { const t = ev0.target.closest && ev0.target.closest("[data-dx],[data-dr],[data-dadd],[data-act='docedit'],[data-act='print']"); if (!t) return;
   if (t.dataset.act === "print") { if (DOC_EDIT) { DOC_EDIT = false; renderDoc() } return }   // 인쇄할 때는 수정 칸을 감춘다
   if (t.dataset.act === "docedit") { DOC_EDIT = !DOC_EDIT; renderDoc(); return }
@@ -4981,8 +5039,30 @@ function docOptsDraw() {                              // 상세견적서 화면 
     ${BIZ_PICK.length ? bizRowHtml() : ""}
     <div><b>견적 유효기간</b> <input type="date" id="validIn" value="${esc(vt)}" style="margin-left:6px;width:auto;display:inline-block;min-width:170px"> <span class="note">까지 · 기본은 견적일(${esc(E.info.date || "")})에서 한 달</span>${own ? ` <button type="button" class="btn ghost sm" data-validreset>↺ 한 달로</button>` : ""}</div>
     <div><b>견적서 메모</b> <span class="note">${E.memo ? "적어 둔 메모가 있습니다 · " : ""}견적서 맨 뒤 ‘특기사항’에 나갑니다. 적는 칸은 이 화면 맨 아래에 있습니다.</span> <button type="button" class="btn ghost sm" data-memogo>메모 적으러 가기 ↓</button></div>
+    <div><b>포함 · 불포함</b> <span class="note">${E.docIx ? "이 견적에서 고친 내용이 있습니다 · " : "기본 양식 그대로입니다 · "}견적서 맨 뒤 ‘특기사항’에 나갑니다.</span> <button type="button" class="btn ghost sm" data-dixgo>포함·불포함 고치러 가기 ↓</button></div>
     <div class="note">인쇄하면 견적서만 찍힙니다(이 칸 · 단추 · 인터넷 주소 · 날짜는 찍히지 않고, 쪽 번호만 오른쪽 아래에 작게 나옵니다).</div></div>`;
 }
+/* (v118) ‘포함 · 불포함 고치기’ 칸 — 견적서 아래(메모 칸 위) · 인쇄되지 않는다. 줄마다 글 칸 + 빼기 · ＋ 줄 추가 · ↺ 기본 양식으로 */
+const DIX_K = { inc: "포함", exc: "불포함 (별도)" };
+const dixBase = k => k === "inc" ? docIncBase(D.doc || {}) : docExcBase(D.doc || {});
+const dixList = k => E.docIx && Array.isArray(E.docIx[k]) ? E.docIx[k].slice() : dixBase(k);
+function dixPut(k, arr) { const ix = { ...(E.docIx || {}) }; if (JSON.stringify(arr) === JSON.stringify(dixBase(k))) delete ix[k]; else ix[k] = arr; if (Object.keys(ix).length) E.docIx = ix; else delete E.docIx; save() }
+function docIxDraw() {
+  const dv = $("#docView"); if (!dv) return; let box = $("#docIxCard");
+  if (!box) { box = document.createElement("details"); box.id = "docIxCard"; box.className = "card"; const mc = $("#memoCard"); if (mc && mc.parentNode === dv.parentNode) dv.parentNode.insertBefore(box, mc); else dv.parentNode.insertBefore(box, dv.nextSibling) }
+  box.innerHTML = `<summary>포함 · 불포함 고치기 <span class="note" style="font-weight:400">— 이 견적에서만 · 견적서 마지막 장 ‘특기사항’에 나갑니다 (이 칸은 인쇄되지 않습니다)</span>${E.docIx ? ' <span class="chip warn">고친 내용 있음</span>' : ""}</summary><div class="dixl">`
+    + Object.entries(DIX_K).map(([k, t]) => `<h4>${t}${E.docIx && E.docIx[k] ? ` <span class="note" style="font-weight:400">고친 목록</span> <button type="button" class="btn ghost sm" data-dixreset="${k}">↺ 기본 양식으로</button>` : ""}</h4>`
+      + dixList(k).map((s, i) => `<div class="dixr"><input data-dix="${k}" data-dixi="${i}" value="${esc(s)}" placeholder="적을 내용 (비워 두면 견적서에 나가지 않습니다)" aria-label="${t} ${i + 1}번째 줄"><button type="button" class="btn ghost sm" data-dixdel="${k}" data-dixi="${i}" title="이 줄 빼기">빼기</button></div>`).join("")
+      + `<button type="button" class="btn sm" data-dixadd="${k}">＋ 줄 추가</button>`).join("") + `<p class="note" style="margin-top:10px">적는 대로 위 견적서에 바로 보입니다. 인쇄 · 엑셀 저장 · 엑셀용 복사에도 같은 내용이 나갑니다.</p></div>`;
+}
+document.addEventListener("input", ev0 => { const el = ev0.target; if (!el.dataset || el.dataset.dix === undefined) return; const k = el.dataset.dix, i = +el.dataset.dixi, a = dixList(k); a[i] = el.value; dixPut(k, a);
+  clearTimeout(docIxDraw.t); docIxDraw.t = setTimeout(() => { renderDoc.keep = true; try { renderDoc() } finally { renderDoc.keep = false } }, 500) });
+document.addEventListener("change", ev0 => { const el = ev0.target; if (el.dataset && el.dataset.dix !== undefined) docOptsDraw() });   // 편집 칸은 다시 그리지 않는다(옆 ‘빼기’를 누르는 중일 수 있다)
+document.addEventListener("click", ev0 => { const t = ev0.target.closest && ev0.target.closest("[data-dixdel],[data-dixadd],[data-dixreset],[data-dixgo]"); if (!t) return; const d = t.dataset;
+  if (d.dixgo !== undefined) { const b = $("#docIxCard"); if (!b) return; b.open = true; b.scrollIntoView({ block: "center", behavior: "smooth" }); return }
+  if (d.dixreset !== undefined) { const ix = { ...(E.docIx || {}) }; delete ix[d.dixreset]; if (Object.keys(ix).length) E.docIx = ix; else delete E.docIx; save(); renderDoc(); toast(`${DIX_K[d.dixreset]} 목록을 기본 양식으로 되돌렸습니다.`); return }
+  if (d.dixdel !== undefined) { const a = dixList(d.dixdel); a.splice(+d.dixi, 1); dixPut(d.dixdel, a); renderDoc(); toast("그 줄을 뺐습니다. 되돌리려면 화면 왼쪽 아래 ‘↶ 되돌리기’."); return }
+  if (d.dixadd !== undefined) { const k = d.dixadd, a = dixList(k); a.push(""); dixPut(k, a); renderDoc(); const ins = document.querySelectorAll(`#docIxCard [data-dix="${k}"]`); if (ins.length) ins[ins.length - 1].focus() } });
 document.addEventListener("click", ev0 => { const g = ev0.target.closest && ev0.target.closest("[data-memogo]"); if (!g) return; const m = $("#memo"); if (!m) return; (m.closest(".card") || m).scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => { try { m.focus({ preventScroll: true }) } catch (e) { } }, 350) });
 /* (v92) 견적서 구분 — 사용자(2026-11-22): “상세견적서 오른쪽에 가견적이 아니고 견적서라고 작성하게 만들어 이유는 전부 가견적으로 나가는게 아니야”.
    새 견적의 기본은 ‘견적서’. 실측 전 어림 견적일 때만 ‘가견적’을 고른다(그때만 ‘확정 금액이 아닙니다’ 안내가 들어간다). 전에 만든 견적은 그때 값 그대로 — 견적서 화면 맨 위에서 바로 바꾼다. */
@@ -5016,7 +5096,7 @@ function renderDoc() {
     const kinds = [...new Set(ls.map(l => l.kind))].sort((a, b) => (KORD.indexOf(a) + 9) % 9 - (KORD.indexOf(b) + 9) % 9);
     ls.sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
     const kh = kd => kinds.length > 1 ? `<tr class="kh"><td colspan="7">${esc(kd)}</td><td class="r">${won(ls.filter(l => l.kind === kd).reduce((a, l) => a + l.amt, 0))}</td></tr>` : "";
-    detail += `<tr class="ph"><td colspan="8">${PROC_LABEL[p]}</td></tr>` + ls.map((l, i) => (i === 0 || ls[i - 1].kind !== l.kind ? kh(l.kind) : "") + `<tr><td>${DOC_EDIT ? `<button type="button" class="dbtn" data-dx="${esc(l.key)}" title="이 항목 빼기">✕</button>${!l.extra && (l.edited || (l.manualPrice !== undefined && l.manualPrice !== "" && !l.costInput)) ? `<button type="button" class="dbtn r" data-dr="${esc(l.key)}" title="원래 수량·단가로">↺</button>` : ""}` : ""}${esc(l.spaceName)}${markNo[l.lid] ? ` <span class="mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}</td><td>${DOC_EDIT && l.extra && !(l.it) ? `<input class="dn" data-dn="${esc(l.key)}" value="${esc(l.name)}" placeholder="항목 이름">` : esc(docNm(l))}</td><td>${esc(custLine(l))}</td><td>${esc(l.kind)}</td>${DOC_EDIT ? `<td class="r"><input class="de" type="number" step="any" data-dq="${esc(l.key)}" value="${l.qty}"></td><td>${l.extra && !l.it ? `<input class="de u" data-du="${esc(l.key)}" value="${esc(l.unit)}">` : esc(l.unit)}</td><td class="r">${String(l.key).includes("#") || l.costInput ? (l.tbd ? "별도 협의" : won(l.price)) : `<input class="de" type="number" step="any" data-dp="${esc(l.key)}" value="${l.price || ""}" placeholder="단가">`}</td>` : `<td class="r">${l.lump ? 1 : l.qty}</td><td>${esc(custU(l))}</td><td class="r">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</td>`}<td class="r">${l.tbd ? "-" : won(l.amt)}</td></tr>`
+    detail += `<tr class="ph"><td colspan="8">${PROC_LABEL[p]}</td></tr>` + ls.map((l, i) => (i === 0 || ls[i - 1].kind !== l.kind ? kh(l.kind) : "") + (DOC_EDIT ? docRowEdit(l, markNo) : `<tr><td>${esc(l.spaceName)}${markNo[l.lid] ? ` <span class="mk">도면 ${markNo[l.lid].join("·")}</span>` : ""}</td><td>${esc(docNm(l))}</td><td>${esc(custLine(l))}</td><td>${esc(l.kind)}</td><td class="r">${l.lump ? 1 : l.qty}</td><td>${esc(custU(l))}</td><td class="r">${l.tbd ? "별도 협의" : won(l.lump ? l.amt : l.price)}</td><td class="r">${l.tbd ? "-" : won(l.amt)}</td></tr>`)
       + (l.detail || []).map(d => `<tr class="sub"><td></td><td>└ ${esc(d.name)}</td><td class="note">${esc(detailNote(d))}</td><td></td><td class="r">${d.qty}</td><td>${esc(d.unit)}</td><td class="r">포함</td><td class="r">-</td></tr>`).join("")).join("")
       + `<tr class="ps"><td colspan="7" class="r">${PROC_LABEL[p]} 소계</td><td class="r">${won(R.byProc[p].amt)}</td></tr>`;
   }
@@ -5046,23 +5126,23 @@ function renderDoc() {
     ${profitBox()}
   </section>
   ${planDocPage()}
-  <section class="page">
+  <section class="page${DOC_EDIT ? " dedit" : ""}">
     <h2>상세 내역서</h2>
-    <table class="detail"><thead><tr><th>위치</th><th>품명</th><th>규격·비고</th><th>구분</th><th class="r">수량</th><th>단위</th><th class="r">단가</th><th class="r">금액</th></tr></thead><tbody>${detail}</tbody></table>${optDoc()}
+    <table class="detail${DOC_EDIT ? " dedit" : ""}">${DOC_EDIT ? '<colgroup><col class="c1"><col><col><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c8"></colgroup>' : ""}<thead><tr><th>위치</th><th>품명</th><th>규격·비고</th><th>구분</th><th class="r">수량</th><th>단위</th><th class="r">단가</th><th class="r">금액</th></tr></thead><tbody>${detail}</tbody></table>${optDoc()}
   </section>
   <section class="page">
     <h2>특기사항</h2>
-    <div class="two"><div class="box"><h3>포함</h3><ul>${(doc.include || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
-      <div class="box"><h3>불포함 (별도)</h3><ul>${docExclude(doc).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
+    ${(([a, b]) => a.length || b.length ? `<div class="two">${a.length ? `<div class="box"><h3>포함</h3><ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      ${b.length ? `<div class="box"><h3>불포함 (별도)</h3><ul>${b.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}</div>` : "")([docInclude(doc), docExclude(doc)])}
     <div class="box"><h3>계약 조건</h3><ul>${(doc.terms || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
     <h3>대금 지급 조건</h3>
     <table><thead><tr><th>구분</th><th class="r">비율</th><th class="r">금액 (VAT 포함)</th><th>지급 시점</th></tr></thead><tbody>${pay}</tbody></table>
     ${E.memo ? `<div class="box"><h3>메모</h3><p style="white-space:pre-wrap">${esc(E.memo)}</p></div>` : ""}
     <table class="sign"><tr><th>발주자</th><td>${esc(info.client)} (인)</td><th>시공사</th><td>${esc(co.name || "")} (인)</td></tr></table>
   </section>`;
-  $("#docView").innerHTML = html;
+  $("#docView").innerHTML = html; if (DOC_EDIT) dtaFit();
   if ($("#memo") && $("#memo").value !== (E.memo || "")) $("#memo").value = E.memo || "";
-  if (!renderDoc.keep) docOptsDraw();
+  if (!renderDoc.keep) { docOptsDraw(); docIxDraw() }
 }
 $("#memo") && ($("#memo").oninput = ev0 => { E.memo = ev0.target.value; save(); clearTimeout(renderDoc.mt); renderDoc.mt = setTimeout(() => { renderDoc.keep = true; try { renderDoc() } finally { renderDoc.keep = false } }, 500) });   // (v74) 적는 대로 아래 견적서 ‘메모’ 칸에 보인다
 (() => { const m = $("#memo"), card = m && m.closest(".card"), dv = $("#docView"); if (!card || !dv) return;   // (v83) 메모 적는 칸은 견적서 뒤(화면 맨 아래)로 — 메모가 나가는 마지막 장 ‘특기사항’ 바로 아래. 사용자: “메모할 수 있는 공간은 맨 앞에 있으면 안 되지”. 이 칸 자체는 인쇄되지 않는다
@@ -5144,6 +5224,27 @@ td input.bad{border:2px solid #c0392b!important}
 .xcm{display:flex;gap:6px;justify-content:flex-end;margin-top:3px;font-size:11px;color:var(--muted);white-space:nowrap}.xcm label{display:inline-flex;gap:2px;align-items:center}.xcm input{width:78px;font-size:12px;padding:1px 4px;text-align:right}.xcm label+label input{width:42px}
 .srow.mg{padding-top:2px;padding-bottom:2px}
 .cmpsum.empty{padding:5px 9px}
+.pdl{display:block;flex:0 0 100%;grid-column:1/-1;font-size:13px;font-weight:700;line-height:1.35;white-space:normal;word-break:keep-all;margin-top:0;min-width:0}.pdl.up{color:#b3261e}.pdl.dn{color:#1f6f8b}#summary .srow:has(>.pdl){flex-wrap:wrap;row-gap:0}
+.basetot{text-align:right;margin-top:6px;font-size:13px;line-height:1.55;word-break:keep-all}.basetot .dlt{margin-left:0}
+#docIxCard{max-width:900px;margin:14px auto}#docIxCard>summary{cursor:pointer;font-weight:700;font-size:16px;padding:12px 14px;list-style-position:inside}
+.dixl{margin:6px 14px 14px}.dixl h4{margin:12px 0 6px;font-size:15px}.dixr{display:flex;gap:6px;align-items:center;margin:0 0 6px}.dixr input{flex:1 1 auto;min-width:0;font-size:15px;min-height:36px}.dixr .btn,.dixl .btn{min-height:36px;font-size:14px}
+#docView .dlt{margin-left:4px}
+#docView .page.dedit{max-width:1400px}
+#docView table.dedit{table-layout:fixed;width:100%;font-size:15px}
+#docView table.dedit col.c1{width:124px}#docView table.dedit col.c4{width:52px}#docView table.dedit col.c5{width:90px}#docView table.dedit col.c6{width:60px}#docView table.dedit col.c7{width:120px}#docView table.dedit col.c8{width:120px}
+#docView table.dedit td{vertical-align:top;overflow-wrap:anywhere;font-size:15px}#docView table.dedit td:nth-child(3){color:#1a1a1a}
+#docView table.dedit textarea.dn,#docView table.dedit textarea.dtx{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:15px;line-height:1.4;padding:4px 6px;resize:none;overflow:hidden;field-sizing:content;min-height:34px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #c9d3ce;border-radius:4px;background:#fff;color:#1a1a1a}
+#docView table.dedit input.de{width:100%;box-sizing:border-box;font-size:15px;padding:4px 6px;min-height:34px}
+#docView table.dedit .dbtn{min-width:30px;min-height:30px;padding:0;margin:0 2px 2px 0;font-size:17px;line-height:30px;vertical-align:top}
+#docView table.dedit .dloc{display:block;word-break:keep-all;overflow-wrap:normal}
+#docView table.dedit .dlt{display:inline-block;margin:4px 0 0;white-space:normal;font-size:13px}
+@media (max-width:760px){#docView .page.dedit{padding:10px}
+ #docView table.dedit,#docView table.dedit tbody{display:block;width:100%}#docView table.dedit thead,#docView table.dedit colgroup{display:none}
+ #docView table.dedit tr{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,.6fr) minmax(0,1.3fr) minmax(0,1.3fr);gap:4px 6px;padding:8px 0;border-bottom:1px solid #ddd}#docView table.dedit input.de{padding:4px 4px}
+ #docView table.dedit td{display:block;border:0;padding:0 2px;min-width:0}#docView table.dedit td:nth-child(-n+3){grid-column:1/-1}#docView table.dedit tr>td:nth-child(4){display:none}#docView table.dedit td:empty{display:none}
+ #docView table.dedit td.r{text-align:left}#docView table.dedit .dloc{display:inline}
+ #docView table.dedit td[data-th="수량"]::before,#docView table.dedit td[data-th="단위"]::before,#docView table.dedit td[data-th="단가"]::before,#docView table.dedit td[data-th="1식 금액"]::before,#docView table.dedit td[data-th="금액"]::before{content:attr(data-th);display:block;font-size:13px;color:#555}}
+@media print{#docIxCard,#docView .dlt{display:none!important}}
 @media (min-width:1301px){.est3.wiz .sumslot{align-self:stretch}
 .est3.wiz #summary{display:flex;flex-direction:column;max-height:calc(100vh - 78px - env(safe-area-inset-top,0px))}
 .est3.wiz #summary>.hd{flex:0 0 auto}
@@ -6305,8 +6406,8 @@ function buildEstimateXlsx() {
     d.push(pad([B(PROC_LABEL[p], 4)], 4));
     const first = d.length + 1;
     for (const l of ls) {
-      const r = d.length + 1, nm = l.docName || aliasOf(l.name);
-      d.push(pad([B(custName(nm), 2), B([l.spaceName, custLine(l)].filter(Boolean).join(" · "), 2), B(l.lump ? 1 : l.qty, 9), B(custU(l), 2),
+      const r = d.length + 1;
+      d.push(pad([B(docNm(l), 2), B([l.spaceName, custLine(l)].filter(Boolean).join(" · "), 2), B(l.lump ? 1 : l.qty, 9), B(custU(l), 2),
         B(l.tbd ? null : (l.lump ? l.amt : l.price), 3), B(l.tbd ? "별도 협의" : { f: `C${r}*E${r}`, v: l.amt }, l.tbd ? 9 : 3), B(l.frozen ? "저장 당시 단가" : "", 2),
         ...(adm ? [B(Math.round(l.lump ? l.cost : l.ucost) || null, 3), B({ f: `C${r}*H${r}`, v: Math.round(l.cost) }, 3)] : [])], 2));
       for (const x of l.detail || []) d.push(pad([B("  └ " + x.name, 2), B(detailNote(x), 2), B(x.qty, 9), B(x.unit, 2), B(null, 3), B(null, 3), B("포함", 2)], 2));
@@ -6355,7 +6456,7 @@ function buildEstimateXlsx() {
   if (info.kind === "가견적") line("※ 본 금액은 현장 실측 전 가견적이며 확정 금액이 아닙니다. 현장 실측 후 확정 견적을 드리며, 확정 견적 금액이 계약 금액이 됩니다.");
   line("견적조건", 7);
   (doc.terms || []).forEach((t, i) => line(`${i + 1}. ${t}`));
-  if ((doc.include || []).length) line("포함: " + doc.include.join(" / "));
+  if (docInclude(doc).length) line("포함: " + docInclude(doc).join(" / "));
   if (docExclude(doc).length) line("불포함(별도): " + docExclude(doc).join(" / "));
   if ((doc.payment || []).length) line("대금 지급: " + doc.payment.map(([n, r, w]) => `${n} ${r}% (${w})`).join(" → "));
   if (profitItems().length) line("기업이윤: 공사를 처음부터 끝까지 책임지고 관리하는 비용입니다 — " + profitItems().map(x => x[0]).join(" / "));
