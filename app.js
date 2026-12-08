@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-12-06.119"
+const APP_VER = "2026-12-08.120"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -26,11 +26,40 @@ function frontSess(v) {                               // 이 기기의 로그인
 const offNorm = v => { v = String(v || "").trim(); const m = v.match(/[#&?]u=([A-Za-z0-9\-]+)/); if (m) v = m[1]; else if (/[:/.]/.test(v)) return ""; return v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40) };
 function offCode(v) { const K = "sido_front_u"; try { if (v !== undefined) { if (v) sessionStorage.setItem(K, v); else sessionStorage.removeItem(K); return v || "" } return (frontSess() || {}).off || sessionStorage.getItem(K) || "" } catch (e) { return "" } }
 if (FRONT) { try { const m = location.hash.match(/[#&]u=([A-Za-z0-9\-]{8,60})/); if (m) { offCode(offNorm(m[1])); history.replaceState(null, "", location.pathname + location.search) } } catch (e) { } }
+/* (v120) ‘저장된 견적’ 목록(sido3_list)은 브라우저의 큰 저장 공간(IndexedDB · 기기 디스크의 여유만큼)에 둔다.
+   사용자(2026-12-08): “저장된 견적 새견적이 계속 안켜지는데 · 기간이 지난 견적서도 기록에 남게 수정해주고”.
+   전에는 목록이 작은 저장 공간(localStorage · 크롬 한 주소에 약 500만 글자)에 있어, 도면 그림이 든 견적이 열몇 건 쌓이면 꽉 찼다
+   → ‘저장’이 소리 없이 빠지고 · ‘새 견적’은 두 번 눌러야 되고 · ‘끝난 견적을 지우라’는 안내가 나왔다.
+   이제 목록은 화면이 켜질 때 큰 저장 공간에서 한 번 읽어 와 기억해 두고(LST.s), 바뀔 때마다 그곳에 적는다. 예전 목록은 처음 켤 때 옮기고 작은 공간에서는 지운다.
+   큰 저장 공간을 쓸 수 없는 브라우저(사생활 보호 창 등)는 전과 똑같이 작은 공간을 쓴다. 다른 탭에서 바꾼 것은 BroadcastChannel 로 바로 따라온다. */
+const LST = { k: "sido3_list", on: false, s: null, db: null, pend: null, busy: false, bc: null, gone: false, err: false };
 const store = {
-  get(k, d) { try { const v = localStorage.getItem(NS + k); return v ? JSON.parse(v) : d } catch (e) { return d } },
-  set(k, v) { try { localStorage.setItem(NS + k, JSON.stringify(v)); return true } catch (e) { return false } },
-  del(k) { try { localStorage.removeItem(NS + k) } catch (e) {} }
+  get(k, d) { if (k === LST.k && LST.on) { try { return LST.s ? JSON.parse(LST.s) : d } catch (e) { return d } } try { const v = localStorage.getItem(NS + k); return v ? JSON.parse(v) : d } catch (e) { return d } },
+  set(k, v) { if (k === LST.k && LST.on) { try { LST.s = JSON.stringify(v) } catch (e) { return false } lstWrite(); return true } try { localStorage.setItem(NS + k, JSON.stringify(v)); return true } catch (e) { return false } },
+  del(k) { if (k === LST.k && LST.on) { LST.s = "[]"; lstWrite(); return } try { localStorage.removeItem(NS + k) } catch (e) {} }
 };
+function lstDb() { return new Promise((res, rej) => { try { const r = indexedDB.open("sido_store", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blocked")) } catch (e) { rej(e) } }) }
+function lstIo(mode, fn) { return new Promise((res, rej) => { let rq; try { const tx = LST.db.transaction("kv", mode); rq = fn(tx.objectStore("kv")); tx.oncomplete = () => res(rq ? rq.result : undefined); tx.onerror = tx.onabort = () => rej(tx.error || new Error("abort")) } catch (e) { rej(e) } }) }
+async function lstWrite() {                           // 마지막 내용만 적는다 (적는 동안 또 바뀌면 끝난 뒤 한 번 더)
+  LST.pend = LST.s; if (LST.busy) return; LST.busy = true;
+  try { while (LST.pend !== null) { const s = LST.pend; LST.pend = null;
+      try { await lstIo("readwrite", st => st.put(s, NS + LST.k)); LST.err = false; try { if (LST.bc) LST.bc.postMessage(1) } catch (e) { } }
+      catch (e) { if (!LST.err) { LST.err = true; setTimeout(() => { try { toast("이 기기에 견적 목록을 적지 못했습니다. 기기의 저장 공간(사진·동영상 등)을 정리한 뒤 다시 ‘저장’해 주세요. ‘견적 파일 내보내기’로도 보관할 수 있습니다.") } catch (e2) { } }, 0) } } } }
+  finally { LST.busy = false } }
+async function lstInit() {                            // 화면이 켜지기 전에 한 번: 큰 저장 공간에서 목록을 읽고, 작은 공간에 있던 예전 목록을 옮긴다
+  if (!window.indexedDB) return; LST.db = await lstDb();
+  const raw = await lstIo("readonly", st => st.get(NS + LST.k)); let L = [];
+  try { const v = raw ? JSON.parse(raw) : []; if (Array.isArray(v)) L = v } catch (e) { }
+  let old = null; try { const v = localStorage.getItem(NS + LST.k); old = v ? JSON.parse(v) : null } catch (e) { }
+  if (Array.isArray(old) && old.length) {             // 합치기: 같은 견적이면 더 나중에 저장한 쪽 · 어느 한쪽에만 있으면 그대로 남긴다 (지우지 않는다)
+    const m = new Map(L.map(x => [x && x.id, x])); old.forEach(x => { if (!x || !x.id) return; const y = m.get(x.id); if (!y || String(x.savedAt || "") > String(y.savedAt || "")) m.set(x.id, x) });
+    L = [...m.values()].filter(Boolean).sort((a, b) => String(b.savedAt || "").localeCompare(String(a.savedAt || ""))) }
+  const s = JSON.stringify(L); if (LST.gone) return;  // 너무 오래 걸려 화면을 먼저 켰다 → 이번에는 예전 방식 그대로 (켜진 뒤에 바꾸면 그 사이 저장한 것이 섞인다)
+  if (old) await lstIo("readwrite", st => st.put(s, NS + LST.k));
+  if (LST.gone) return;
+  LST.s = s; LST.on = true; if (old) { try { localStorage.removeItem(NS + LST.k) } catch (e) { } }   // 큰 공간에 다 적힌 뒤에만 작은 공간의 예전 목록을 지운다
+  try { LST.bc = new BroadcastChannel("sido_store_" + NS); LST.bc.onmessage = async () => { try { const v = await lstIo("readonly", st => st.get(NS + LST.k)); if (typeof v === "string" && LST.pend === null && !LST.busy) { LST.s = v; if (typeof renderSaved === "function" && $("#view-saved") && !$("#view-saved").hidden) renderSaved(); if (typeof estBarUp === "function") estBarUp() } } catch (e) { } } } catch (e) { } }
+function lstReady() { return Promise.race([lstInit().catch(() => { }), new Promise(r => setTimeout(r, 5000))]).then(() => { if (!LST.on) LST.gone = true }) }
 const won = n => (Math.round(n) || 0).toLocaleString("ko-KR");
 const pct = x => (x * 100).toFixed(1) + "%";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -8308,6 +8337,8 @@ function boxRowHtml(r) {                              // (v116) 바깥 보관함
   const chip = other ? (x ? '<span class="chip warn" title="이 견적을 다른 기기에서 더 새로 저장해 바깥 보관함에 맡겨 두었습니다. ‘열기’를 누르면 그 내용을 받아 엽니다">다른 기기에서 더 새로 저장함 · 열면 그 내용</span>' : '<span class="chip warn" title="회사 컴퓨터가 꺼져 있는 동안 다른 기기에서 저장해 바깥 보관함에 맡겨 둔 견적입니다. ‘열기’를 누르면 받아서 이어 쓸 수 있고, 회사 컴퓨터가 켜지면 저절로 올라갑니다">다른 기기에서 저장 · 긴급 모드</span>') : '<span class="chip ok" title="이 기기에서 바깥 보관함에 올린 견적입니다">바깥 보관함에 올림</span>';
   return `<li data-q="${esc([client, site, s.region, s.manager].filter(Boolean).join(" ").toLowerCase())}"><b>${esc(client || "(고객명 없음 · 열면 보입니다)")}</b><span class="note">${esc(site)}</span>${s.draft ? '<span class="chip warn">임시저장</span>' : ""}${cur ? '<span class="chip ok">지금 쓰는 견적</span>' : ""}${chip}${s.kind ? `<span class="chip">${esc(s.kind)} v${esc(s.ver || 1)}</span>` : ""}${s.total ? `<span class="chip">${won(s.total)}원</span>` : ""}<span class="note">${esc(fmtAt(it.a))}</span>${s.by && SRV && SRV.me && s.by !== SRV.me.name ? `<span class="chip">${esc(s.by)} 저장</span>` : ""}<span class="spacer"></span>
     <button class="btn sm${s.draft ? " primary" : ""}" data-boxopen="${esc(it.e)}">${s.draft ? "이어 쓰기" : "열기"}</button>${x ? `<button class="btn sm" data-open="${esc(x.id)}" title="이 기기에 있던 (옛) 내용을 엽니다">이 기기 내용 열기</button>` : ""}</li>` }
+/* (v120) 유효기간이 지난 견적도 목록에서 지우지 않는다 — 표시만 붙인다(프로그램이 저절로 지우는 일은 없다 · 지우는 것은 ‘삭제’를 두 번 눌렀을 때뿐). */
+function oldChip(i) { try { i = i || {}; if (!i.date) return ""; const vt = /^\d{4}-\d{2}-\d{2}$/.test(i.validTo || "") ? i.validTo : addMonth(i.date, 1), d = new Date(), t = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; return vt < t ? `<span class="chip old" title="견적 유효기간(${esc(vt)}까지)이 지났습니다. 기록으로 그대로 보관됩니다 — 열고 복제해서 새 견적으로 쓸 수 있습니다">유효기간 지남 · 기록 보관</span>` : "" } catch (e) { return "" } }
 function savedRowHtml(r) {
   if (r.bx) return boxRowHtml(r);                     // (v116)
   const by = s => s && s.savedBy && SRV && SRV.me && s.savedBy !== SRV.me.name ? `<span class="chip" title="마지막으로 저장한 사람">${esc(s.savedBy)} 저장</span>` : "";
@@ -8333,7 +8364,7 @@ function savedRowHtml(r) {
     : !s && !mk ? '<span class="chip" title="이 기기에만 있는 견적입니다. 열어서 ‘저장’이나 ‘임시저장’을 누르면 회사에도 보관되어 다른 기기에서도 보입니다">이 기기에만 있음</span>' : "");
   const open = (v ? `<button class="btn sm${v.draft ? " primary" : ""}" data-srvopen="${ok}" data-sync="1">${v.draft ? "이어 쓰기" : "열기"}</button>` : savedOpenBtn(x) + (r.both && !cur ? `<button class="btn sm" data-srvopen="${ok}" title="다른 기기나 관리자가 고쳐 저장한 내용을 엽니다. 이 기기에서 고친 내용은 이 줄에 그대로 남습니다">다른 곳에서 고친 내용 열기</button>` : ""))
     + (bx && bx.st === "clash" ? `<button class="btn sm" data-boxopen="${esc(x.id)}" data-keepmine="1" title="다른 기기에서 고친 내용을 받아 엽니다. 이 기기의 내용은 ‘(내가 고치던 것)’으로 따로 남습니다">그 내용 불러오기</button><button class="btn sm" data-boxcopy="${esc(x.id)}" title="이 기기의 내용을 새 번호의 사본으로 바깥 보관함에 올립니다">내 것을 사본으로 올리기</button>` : "");   // (v116) 겹침
-  return `<li data-q="${esc([info.client, info.site, x.info.region, x.info.manager].filter(Boolean).join(" ").toLowerCase())}"><b>${esc(info.client || "(고객명 없음)")}</b><span class="note">${esc(info.site || "")}</span>${v ? (v.draft ? '<span class="chip warn">임시저장</span>' : "") : savedChips(x)}${st}<span class="chip">${esc(info.kind)} v${esc(info.ver)}</span><span class="chip">${won((v ? v.total : x.total) || 0)}원</span><span class="note">${esc(fmtAt(v ? v.savedAt : x.savedAt))}</span>${by(v || (s && !r.ahead && !r.pend ? s : null))}<span class="spacer"></span>
+  return `<li data-q="${esc([info.client, info.site, x.info.region, x.info.manager].filter(Boolean).join(" ").toLowerCase())}"><b>${esc(info.client || "(고객명 없음)")}</b><span class="note">${esc(info.site || "")}</span>${v ? (v.draft ? '<span class="chip warn">임시저장</span>' : "") : savedChips(x)}${st}<span class="chip">${esc(info.kind)} v${esc(info.ver)}</span>${oldChip(x.info)}<span class="chip">${won((v ? v.total : x.total) || 0)}원</span><span class="note">${esc(fmtAt(v ? v.savedAt : x.savedAt))}</span>${by(v || (s && !r.ahead && !r.pend ? s : null))}<span class="spacer"></span>
     ${open}<button class="btn sm" data-dup="${x.id}">복제</button><button class="btn sm danger" data-rm="${x.id}"${s && stfMerge() && !SRV.down ? ` data-rmsrv="${ok}"` : ""}>삭제</button></li>`;
 }
 function renderSaved() {
@@ -8582,7 +8613,8 @@ document.addEventListener("click", ev0 => { if (ev0.target.closest("#publishPub"
 /* ---------- 시작 ---------- */
 document.querySelector("nav.tabs").addEventListener("click", ev0 => { const b = ev0.target.closest("button[data-view]"); if (b) show(b.dataset.view) });
 $("#catSearch") && ($("#catSearch").oninput = renderPrices);
-function boot() {
+function boot() { lstReady().then(boot1) }            // (v120) 저장된 견적 목록을 큰 저장 공간에서 읽어 온 뒤에 켠다 (5초 넘게 걸리면 예전 방식으로)
+function boot1() {
   document.body.classList.toggle("admin-mode", isAdmin);
   document.querySelectorAll(".adm").forEach(x => x.hidden = !isAdmin);
   if (isAdmin && !STAFF_DATA) pfBoot();               // (v103) ‘단가 고치기’ — 원가 자료를 연 관리자 화면에만
