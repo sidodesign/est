@@ -1,7 +1,7 @@
 /* 시도디자인 견적 프로그램 v3 — 실장 페이지(APP_MODE="staff")와 관리자 페이지(APP_MODE="admin")가 같은 코드를 씁니다.
    데이터: data.js (window.SIDO_DATA). 실장용 data.js에는 원가가 없고 판매단가(price)와 마진율(m)만 있습니다. */
 "use strict";
-const APP_VER = "2026-12-08.120"
+const APP_VER = "2026-12-08.121"
 /* (v106 · 추가 지시 3) 기업이윤 비율을 실장이 그 견적에서 고른다 — 사용자(2026-11-29): “고객님 상세견적서 할때 기업이윤의 퍼센트 5~10%중에서 실장들이 일단 선택할 수 있게도 할려고 해 나중에는 통일 할건데 지금은 필요해서”.
    고르는 곳은 ‘② 상세견적서’ 위 칸(docOptsDraw) 한 곳 · 저장은 전부터 쓰던 E.biz. 통일할 때: 이 목록을 비우면([]) 고르는 줄만 사라지고 견적에 저장된 값은 그대로 읽는다(그 뒤 어떻게 할지는 그때 정한다). */
 const BIZ_PICK = [5, 6, 7, 8, 9, 10];
@@ -963,6 +963,7 @@ function show(v) {
 }
 function refresh(full) {
   if (full) applyPackages();
+  if (E && (!window.__autoOpen || window.__autoOpen.id !== E.id)) autoBase();   // (v121) 견적을 연 때의 내용 — 저장해 둔 견적을 고쳤는지 autoStash 가 본다
   R = compute(); if (full) renderInfo();
   if (!$("#view-est").hidden) { renderSpaces(); renderSpace() }
   if (!$("#view-check").hidden) renderChecklist();
@@ -7410,7 +7411,7 @@ function boxCopyUp(id) {                             // 겹침: 이 기기의 �
   const cp = deep(id === E.id ? E : x); cp.id = "e" + Date.now(); cp.info = { ...cp.info, client: (cp.info.client || cp.info.site || "견적") + " (내가 고친 것)" }; cp.savedAt = new Date().toISOString(); delete cp.savedBy;
   if (!store.set("sido3_list", [cp].concat(L.filter(y => y.id !== id)))) { toast("이 기기의 저장 공간이 모자라 사본을 만들지 못했습니다."); return }
   srvMap(PEND_K, id, null); srvMap(BOX_K, id, null); srvMap(CLASH_K, id, null); srvMap("sido_box_over", id, null); pendAdd(cp);
-  if (E.id === id) { E = normEst(deep(cp)); refresh(true) }
+  if (E.id === id) { E = normEst(deep(cp)); refresh(true); autoBase() }
   boxPut(cp).then(st => { toast(st === "up" ? "내 것을 새 번호의 사본(‘내가 고친 것’)으로 바깥 보관함에 올렸습니다. 다른 기기에서 고친 것은 원래 줄에 있습니다." : upSay(null, "저장", cp.id) || "사본을 만들었습니다."); boxMine(true); if ($("#view-saved") && !$("#view-saved").hidden) renderSaved() }) }
 function boxNewerCheck() {                           // 지금 쓰는 견적을 다른 기기가 더 새로 올렸으면 화면 위에 알린다 (말없이 바꿔치지 않는다)
   const c0 = $("#boxNewer"), it = SRV && SRV.down && Array.isArray(SRV.boxList) ? SRV.boxList.find(x => x.e === E.id) : null;
@@ -8237,7 +8238,7 @@ function newEst(b) {                                  // 새 견적: 쓰던 견�
   E = blankEst(); if (D.stepLines) applyPreset2(0); else applyPreset(0); refresh(true); show(D.stepLines ? "check" : "est"); window.scrollTo({ top: 0 }); toast((kept ? kept + " " : "") + "새 견적을 시작합니다."); return true }
 function estBar() {                                   // 현장 정보 맨 위: 지금 쓰는 견적 · 새 견적 만들기 · 임시저장 · 이어 쓰기
   const L = store.get("sido3_list", []), cur = L.find(x => x.id === E.id), nm = E.info.client || E.info.site || "";
-  return `<div class="estbar"><div class="esn"><div class="esh"><b>${nm ? esc(nm) + " 견적 작성 중" : "새 견적 작성 중"}</b>${cur ? ` <span class="chip ${cur.draft ? "warn" : "ok"}">${cur.draft ? "임시저장 목록에 있음" : "저장된 견적에 있음"}</span>` : ""}${storeWarn()}</div><span class="note">쓰는 내용은 이 기기에 자동으로 남아, 창을 닫았다 열어도 이어집니다.${typeof SRV !== "undefined" && SRV && SRV.me && SRV.me.role === "staff" ? ` <b>회사에도 ${AUTO_MIN}분마다 저절로 임시저장됩니다</b>${autoStash.at ? ` (방금 ${String(autoStash.at.getHours()).padStart(2, "0")}:${String(autoStash.at.getMinutes()).padStart(2, "0")})` : ""} — 저장해 둔 견적을 고칠 때는 ‘저장’을 눌러야 바뀝니다.` : typeof SRV !== "undefined" && SRV && SRV.token && SRV.down ? (FRONT && FRONT.box ? ` <b>지금은 회사 컴퓨터에 닿지 않아, ‘저장’·‘임시저장’하면 바깥 보관함에 올려 둡니다</b> — ${boxSay()}.` : " <b>지금 쓰는 견적은 아직 이 기기에만 있습니다.</b> 회사 컴퓨터가 켜져 있을 때 <b>이 기기에서</b> 프로그램을 열어야 올라갑니다.") : ""} 다른 고객 견적은 ‘새 견적 만들기’로 시작하세요 — 쓰던 견적은 지워지지 않고 ‘저장된 견적’에 남습니다.</span></div>
+  return `<div class="estbar"><div class="esn"><div class="esh"><b>${nm ? esc(nm) + " 견적 작성 중" : "새 견적 작성 중"}</b>${cur ? ` <span class="chip ${cur.draft ? "warn" : "ok"}">${cur.draft ? "임시저장 목록에 있음" : "저장된 견적에 있음"}</span>` : ""}${storeWarn()}</div><span class="note">쓰는 내용은 이 기기에 자동으로 남아, 창을 닫았다 열어도 이어집니다.${typeof SRV !== "undefined" && SRV && SRV.me && SRV.me.role === "staff" ? ` <b>회사에도 ${AUTO_MIN}분마다 저절로 올라갑니다</b>${autoStash.at ? ` (방금 ${String(autoStash.at.getHours()).padStart(2, "0")}:${String(autoStash.at.getMinutes()).padStart(2, "0")})` : ""} — 저장해 둔 견적을 고친 것도 올라가, 다른 컴퓨터·휴대폰에서 같은 아이디로 열면 같은 내용입니다.` : typeof SRV !== "undefined" && SRV && SRV.token && SRV.down ? (FRONT && FRONT.box ? ` <b>지금은 회사 컴퓨터에 닿지 않아, ‘저장’·‘임시저장’하면 바깥 보관함에 올려 둡니다</b> — ${boxSay()}.` : " <b>지금 쓰는 견적은 아직 이 기기에만 있습니다.</b> 회사 컴퓨터가 켜져 있을 때 <b>이 기기에서</b> 프로그램을 열어야 올라갑니다.") : ""} 다른 고객 견적은 ‘새 견적 만들기’로 시작하세요 — 쓰던 견적은 지워지지 않고 ‘저장된 견적’에 남습니다.</span></div>
     <div class="esb"><button type="button" class="btn primary" data-act="new">＋ 새 견적 만들기</button><button type="button" class="btn" data-act="draft">임시저장</button><button type="button" class="btn" data-act="savedgo">저장된 견적${savedCount() ? " " + savedCount() + "건" : ""} · 이어 쓰기</button></div></div>`;
 }
 function storeUse(force) {                            // 이 기기(브라우저) 저장 공간을 얼마나 썼는지. 크롬은 한 주소에 약 524만 글자까지 (그림이 든 견적 한 건이 10~30만 글자)
@@ -8250,15 +8251,22 @@ function estBarUp() { const eb = document.querySelector(".estbar"); if (eb) eb.o
    · 대상: 한 번도 저장하지 않은 새 견적과, 임시저장 상태인 견적. ‘저장’해 둔 견적을 고치는 중이면 올리지 않는다 — 저장본을 덜 된 내용으로 덮어쓰지 않게.
    · 빈 견적 · 지난번에 남긴 뒤 바뀐 것이 없는 견적은 건너뛴다. 다른 곳에서 더 새로 저장한 것이 있으면 올리지 않는다(srvSave 가 막고 화면 위에 알린다). 관리자 화면에서는 돌지 않는다. */
 const AUTO_MIN = 3; let AUTO_SIG = "";
+function autoBase() { try { window.__autoOpen = { id: E.id, sig: sigH(estSig(E)) } } catch (e) { } }   // (v121) 견적을 연 때(같은 견적을 다시 연 때도)의 내용
 async function autoStash(leaving) {                   // leaving = 다른 창으로 넘어가는 순간 (글자를 치던 중이어도 바로 남긴다)
   if (autoStash.busy) return;
   try {
     if (typeof SRV === "undefined" || !SRV || !(SRV.me ? SRV.me.role === "staff" : SRV.token && SRV.token !== "0" && SRV.down) || (leaving !== true && (document.visibilityState === "hidden" || Date.now() - TYPE_T < 5000))) return;   // 회사 컴퓨터가 꺼져 있을 때도 이 기기에 남기고 ‘올릴 것’으로 적어 둔다
-    const cur = store.get("sido3_list", []).find(x => x.id === E.id); if ((cur && !cur.draft) || (!E.draft && srvMap("sido_srv_base", E.id))) return;   // ‘저장’해 둔 견적(이 기기 목록에 있거나, 회사 저장소에서 연 것)
+    const cur = store.get("sido3_list", []).find(x => x.id === E.id), saved = !!((cur && !cur.draft) || (!E.draft && srvMap("sido_srv_base", E.id)));   // ‘저장’해 둔 견적(이 기기 목록에 있거나, 회사 저장소에서 연 것)
     if (!estHas()) return; const sig = E.id + "|" + sigH(estSig(E)); if (sig === AUTO_SIG) return;
+    if (saved) { const ao = window.__autoOpen; if (!ao || ao.id !== E.id || ao.sig === sigH(estSig(E))) return }   // (v121) 저장해 둔 견적은 연 뒤에 실제로 고친 것이 있을 때만 — 열어 보기만 한 견적은 올리지 않는다
     if (cur && estSig(cur) === estSig(E) && srvMap("sido_srv_sig", E.id) === sigH(estSig(E))) { AUTO_SIG = sig; return }   // 이미 같은 내용이 올라가 있다
-    autoStash.busy = true; save(); if (!stashEst(true)) return;   // 이 기기 목록에 못 남기면(저장 공간) 올리지 않는다 — 알림은 save 가 한다
-    const up = await stashEst.up; if (up === true) { AUTO_SIG = E.id + "|" + sigH(estSig(E)); autoStash.at = new Date() } else if (up === null || (up && typeof up === "object")) AUTO_SIG = E.id + "|" + sigH(estSig(E));   // (v104) 겹침 · 거절 · 로그인 풀림도: 내용이 바뀌기 전에는 다시 보내지 않는다 (표시는 srvSave 가 남겼다)   // 끊겨 있어 이 기기에만 남긴 것: 내용이 바뀌기 전에는 다시 남기지 않는다
+    autoStash.busy = true; save();
+    let up;
+    if (saved) {   // (v121) 사용자(2026-12-08): “어떤 컴퓨터를 가지고 작업을 하든 … 자동으로 업로드가 다 될 수 있게 … 작업하던 내용과 저장돼 있는 데이터가 동일하게” — 저장해 둔 견적을 고친 것도 ‘저장’과 같이 저절로 올린다 (임시저장으로 바꾸지 않는다)
+      snapshotPrices(); const L = store.get("sido3_list", []).filter(x => x.id !== E.id), prevAt = E.savedAt || ""; E.savedAt = new Date().toISOString(); E.total = R.total; mgSnap(); delete E.draft; L.unshift(deep(E)); if (!store.set("sido3_list", L)) return;
+      up = await srvSave(false, prevAt, E) }   // 다른 곳에서 더 새로 저장한 것이 있으면 덮어쓰지 않는다 (srvSave 가 막고 화면 위에 알린다)
+    else { if (!stashEst(true)) return;   // 이 기기 목록에 못 남기면(저장 공간) 올리지 않는다 — 알림은 save 가 한다
+      up = await stashEst.up } if (up === true) { AUTO_SIG = E.id + "|" + sigH(estSig(E)); autoStash.at = new Date() } else if (up === null || (up && typeof up === "object")) AUTO_SIG = E.id + "|" + sigH(estSig(E));   // (v104) 겹침 · 거절 · 로그인 풀림도: 내용이 바뀌기 전에는 다시 보내지 않는다 (표시는 srvSave 가 남겼다)   // 끊겨 있어 이 기기에만 남긴 것: 내용이 바뀌기 전에는 다시 남기지 않는다
     estBarUp();
   } catch (e) { } finally { autoStash.busy = false }
 }
@@ -8276,7 +8284,7 @@ function openEst(x, msg) {
   const old = !!D.stepLines && !x.ln;               // 공정 체크 방식(v4) 이전에 만든 견적
   E = normEst(deep(x));
   E.step = old ? 0 : x.draft && +x.step >= 0 ? Math.min(+x.step, STEPS().length - 1) : STEPS().length - 1;   // 확인 단계에서 전체 내용을 먼저 보여 준다 (임시저장한 견적은 쓰던 단계에서 이어 쓴다)
-  refresh(true); show(D.stepLines ? "check" : "est");
+  refresh(true); autoBase(); show(D.stepLines ? "check" : "est");
   toast((old ? "이전 버전에서 만든 견적이라 체크 내용은 불러오지 못했습니다. 현장 정보만 가져왔습니다." : msg) + (kept ? " " + kept : kept === false ? " 쓰던 견적은 저장 공간이 모자라 남기지 못했습니다 — ‘↶ 되돌리기’로 돌아갈 수 있습니다." : ""));
 }
 function estClean(x) {                                // 밖에서 들어온 견적(파일·붙여 넣기)을 받기 전에 모양을 확인하고, 화면에 찍히는 값(번호·버전·합계)을 다듬는다. 견적이 아니면 null
